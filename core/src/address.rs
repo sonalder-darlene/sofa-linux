@@ -6,6 +6,8 @@
 
 use std::fmt::Write as _;
 
+use crate::authority::{HostPort, host_port, starts_with_ignore_case, strip_prefix_ignore_case};
+
 /// A search engine: a name and an address template where `%s` stands for the query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchEngine {
@@ -99,7 +101,7 @@ fn as_address(t: &str) -> Option<String> {
     if starts_with_ignore_case(t, "about:") || starts_with_ignore_case(t, "view-source:") {
         return Some(t.to_owned());
     }
-    if is_host_port(t) || starts_with_ignore_case(t, "localhost") {
+    if is_host_port(t) || is_localhost(t) || is_bracketed_ipv6(t) {
         return Some(format!("http://{t}"));
     }
     let before_colon = t.split(':').next().unwrap_or(t);
@@ -134,15 +136,6 @@ pub fn display(url: &str) -> &str {
     rest.strip_suffix('/').unwrap_or(rest)
 }
 
-fn starts_with_ignore_case(s: &str, prefix: &str) -> bool {
-    s.len() >= prefix.len() && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
-}
-
-fn strip_prefix_ignore_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
-    // The prefixes are ASCII, so a match ends on a char boundary.
-    starts_with_ignore_case(s, prefix).then(|| &s[prefix.len()..])
-}
-
 /// `^[a-zA-Z][a-zA-Z0-9+.-]*:` anywhere at the start.
 fn has_scheme(t: &str) -> bool {
     let mut chars = t.chars();
@@ -159,13 +152,30 @@ fn has_scheme(t: &str) -> bool {
     false
 }
 
-/// `^[^\s/]+:\d+(/.*)?$`: something, a colon, a port, then nothing or a path.
+/// `localhost` alone, or followed by a port, a path, a query or a fragment (`localhost.example.com` is a domain and
+/// `localhosting` a word).
+fn is_localhost(t: &str) -> bool {
+    strip_prefix_ignore_case(t, "localhost")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/', '?', '#']))
+}
+
+/// A bracketed IPv6 address with no port, then nothing or a path: `[::1]`, `[fe80::1]/status`.
+fn is_bracketed_ipv6(t: &str) -> bool {
+    let end = t.find(['/', '?', '#']).unwrap_or(t.len());
+    host_port(&t[..end]).is_some_and(|h| h.bracketed)
+}
+
+/// A host and a port, then nothing or a path: `nas:5000`, `192.168.1.5:8080/status`, `[::1]:8080`. The host must look
+/// like one (a name with a letter in it, an IPv4 address or a bracketed IPv6 address), so a time such as `10:30` is
+/// a search, and the port must fit (`1`–`65535`).
 fn is_host_port(t: &str) -> bool {
-    let authority = t.split('/').next().unwrap_or(t);
-    let Some((host, port)) = authority.rsplit_once(':') else {
+    let end = t.find(['/', '?', '#']).unwrap_or(t.len());
+    let Some(HostPort { host, bracketed, port: Some(port) }) = host_port(&t[..end]) else {
         return false;
     };
-    !host.is_empty() && !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
+    let name = host.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '.' | '_'))
+        && host.chars().any(char::is_alphabetic);
+    (bracketed || is_ipv4(host) || name) && port.parse::<u16>().is_ok_and(|p| p > 0)
 }
 
 /// Four dot-separated numbers from 0 to 255, without leading zeros beyond what Android's pattern allows.
@@ -264,6 +274,40 @@ mod tests {
         assert_eq!(go("router:80/status").as_deref(), Some("http://router:80/status"));
         assert_eq!(go("localhost").as_deref(), Some("http://localhost"));
         assert_eq!(go("localhost:3000").as_deref(), Some("http://localhost:3000"));
+    }
+
+    #[test]
+    fn localhost_is_exact_and_other_names_that_start_with_it_are_not() {
+        assert_eq!(go("LocalHost/admin").as_deref(), Some("http://LocalHost/admin"));
+        assert_eq!(go("localhost?x=1").as_deref(), Some("http://localhost?x=1"));
+        // A real domain keeps HTTPS, a plain word is a search.
+        assert_eq!(go("localhost.example.com").as_deref(), Some("https://localhost.example.com"));
+        assert_eq!(go("localhosting").as_deref(), Some("https://duckduckgo.com/?q=localhosting"));
+    }
+
+    #[test]
+    fn host_and_port_needs_a_real_host_and_a_port_that_fits() {
+        assert_eq!(go("nas:5000").as_deref(), Some("http://nas:5000"));
+        assert_eq!(go("192.168.1.5:8080/status").as_deref(), Some("http://192.168.1.5:8080/status"));
+        assert_eq!(go("my_nas.local:65535").as_deref(), Some("http://my_nas.local:65535"));
+        // A time, a ratio, a port that can't exist and a stray colon are searches.
+        assert_eq!(go("10:30").as_deref(), Some("https://duckduckgo.com/?q=10%3A30"));
+        assert_eq!(go("16:9").as_deref(), Some("https://duckduckgo.com/?q=16%3A9"));
+        assert_eq!(go("nas:99999").as_deref(), Some("https://duckduckgo.com/?q=nas%3A99999"));
+        assert_eq!(go("nas:0").as_deref(), Some("https://duckduckgo.com/?q=nas%3A0"));
+        assert_eq!(go("nas:").as_deref(), Some("https://duckduckgo.com/?q=nas%3A"));
+        assert_eq!(go("a:b:80").as_deref(), Some("https://duckduckgo.com/?q=a%3Ab%3A80"));
+    }
+
+    #[test]
+    fn ipv6_addresses_load_in_brackets_and_bare_ones_are_searched() {
+        assert_eq!(go("[::1]").as_deref(), Some("http://[::1]"));
+        assert_eq!(go("[::1]:8080").as_deref(), Some("http://[::1]:8080"));
+        assert_eq!(go("[fe80::1]/status").as_deref(), Some("http://[fe80::1]/status"));
+        // Without brackets the text can't tell where a port would start, so it is not taken as an address.
+        assert_eq!(go("::1").as_deref(), Some("https://duckduckgo.com/?q=%3A%3A1"));
+        assert_eq!(go("2001:db8::1").as_deref(), Some("https://duckduckgo.com/?q=2001%3Adb8%3A%3A1"));
+        assert_eq!(go("[nonsense]").as_deref(), Some("https://duckduckgo.com/?q=%5Bnonsense%5D"));
     }
 
     #[test]

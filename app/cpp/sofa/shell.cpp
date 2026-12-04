@@ -98,9 +98,10 @@ void initWebEngine()
 bool prepareEngine(QQmlApplicationEngine &engine, const QString &storageName, rust::Box<RequestPolicy> policy,
                    const QString &startUrl, bool fullScreen, const QString &pageScript)
 {
-    // One interceptor for every profile (the default one and each private session's), owned by the engine so it
-    // outlives them all.
-    auto *interceptor = new RequestInterceptor(std::move(policy), &engine);
+    // One interceptor for every profile (the default one and each private session's). It belongs to the application,
+    // not the engine: children go in the order they were made, so an interceptor owned by the engine would be gone
+    // while the profiles it serves are still being closed; the application outlives the engine and all its profiles.
+    auto *interceptor = new RequestInterceptor(std::move(policy), QCoreApplication::instance());
     auto *host = new Host(interceptor, pageScript, &engine);
     // A Sofa already running takes the address, before this one touches the profile.
     if (host->claimOrHandOver(QGuiApplication::desktopFileName(), startUrl)) {

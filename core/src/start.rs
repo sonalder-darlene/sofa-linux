@@ -1,6 +1,8 @@
 //! Settings → Open at start: what Sofa shows when it starts without an address to open. Home always opens the start
 //! page, whatever is chosen here, so the start page can't be lost.
 
+use crate::authority::{host_port, starts_with_ignore_case};
+
 /// The three choices. The ids are stored in settings (and in a settings backup): they never change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Choice {
@@ -91,7 +93,7 @@ pub fn web_address(typed: &str) -> Option<String> {
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(end);
-    if authority.is_empty() || !is_host_port(authority.rsplit('@').next().unwrap_or(authority)) {
+    if authority.is_empty() || host_port(authority.rsplit('@').next().unwrap_or(authority)).is_none() {
         return None;
     }
     Some(format!("{}://{authority}{tail}", scheme.to_ascii_lowercase()))
@@ -109,10 +111,6 @@ pub fn label(url: &str) -> String {
     if scheme.eq_ignore_ascii_case("http") { format!("http://{host}") } else { host.to_owned() }
 }
 
-fn starts_with_ignore_case(s: &str, prefix: &str) -> bool {
-    s.len() >= prefix.len() && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
-}
-
 /// `^[a-zA-Z][a-zA-Z0-9+.-]*:` not followed by a digit (a port).
 fn names_a_scheme(t: &str) -> bool {
     let b = t.as_bytes();
@@ -127,38 +125,6 @@ fn names_a_scheme(t: &str) -> bool {
         }
     }
     false
-}
-
-/// A name (any script, for IDN) or an IPv4 or `[IPv6]` address, then an optional port of up to five digits.
-fn is_host_port(s: &str) -> bool {
-    const BAD: &[char] = &['<', '>', '"', '\\', '{', '}', '|', '^', '`', '%', '@'];
-    let (host, port) = if let Some(rest) = s.strip_prefix('[') {
-        let Some((inside, after)) = rest.split_once(']') else { return false };
-        if inside.is_empty() || !inside.chars().all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.') {
-            return false;
-        }
-        let port = match after.strip_prefix(':') {
-            Some(p) => Some(p),
-            None if after.is_empty() => None,
-            None => return false,
-        };
-        (None, port)
-    } else {
-        let (h, p) = match s.split_once(':') {
-            Some((h, p)) => (h, Some(p)),
-            None => (s, None),
-        };
-        (Some(h), p)
-    };
-    if let Some(h) = host {
-        if h.is_empty()
-            || h.starts_with('.')
-            || h.chars().any(|c| c.is_whitespace() || c == '[' || c == ']' || BAD.contains(&c))
-        {
-            return false;
-        }
-    }
-    port.is_none_or(|p| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 #[cfg(test)]

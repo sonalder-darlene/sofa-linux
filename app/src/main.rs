@@ -5,6 +5,7 @@ mod library_object;
 mod options;
 mod paths;
 mod popup_object;
+mod reply;
 mod session_object;
 mod shell;
 

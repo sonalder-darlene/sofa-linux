@@ -152,6 +152,7 @@ use sofa_core::settings::{KeyFile, SESSION, SETTINGS};
 use sofa_core::start::{self, Choice};
 use sofa_core::{engine_age, sites, tabs};
 
+use crate::reply::text;
 use crate::{paths, shell};
 
 /// State behind [`qobject::Session`].
@@ -168,10 +169,6 @@ impl Default for SessionRust {
             session: KeyFile::load(paths::state_dir().map(|d| d.join("session.conf")), SESSION),
         }
     }
-}
-
-fn text(value: &Value) -> QString {
-    QString::from(value.to_string().as_str())
 }
 
 fn report(result: std::io::Result<bool>) -> bool {

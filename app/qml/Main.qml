@@ -26,6 +26,7 @@ T.ApplicationWindow {
     // KDE's TV look: the window's colours, and Bigscreen's colour scheme outside Plasma (Plasma's own inside it).
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
     Kirigami.Theme.inherit: false
+    // Never read: naming the singleton is what creates it, and creating it applies Bigscreen's colour scheme.
     readonly property QtObject colorSchemes: BigscreenUI.ColorSchemeManager
 
     required property WebEngineProfile profile
@@ -168,10 +169,6 @@ T.ApplicationWindow {
         tabs[id] = { id: id, url: url, title: "", view: null, private: privateMode, quiet: false };
         revision++;
         return id;
-    }
-
-    function tabAddresses() {
-        return JSON.parse(order.order()).map(id => tabs[id]);
     }
 
     // The page of `tab`, made the first time it is needed.

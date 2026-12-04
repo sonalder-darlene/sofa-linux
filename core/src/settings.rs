@@ -131,8 +131,20 @@ pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".new");
     let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)
+    {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // On the disk before the rename: a power cut then leaves the old file or the new one, never an empty one.
+        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)?;
+    // The rename itself is a change to the folder; it is made durable too.
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => std::fs::File::open(dir)?.sync_all(),
+        _ => Ok(()),
+    }
 }
 
 /// `value` as `key` keeps it, or `None` when it doesn't fit.
@@ -188,6 +200,22 @@ mod tests {
 
     fn temp(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("sofa-settings-test-{}-{name}", std::process::id())).join("settings.conf")
+    }
+
+    #[test]
+    fn a_file_is_replaced_whole_and_private_with_no_leftover() -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = temp("replace");
+        write_replacing(&path, b"first, a longer text")?;
+        write_replacing(&path, b"second")?;
+        assert_eq!(std::fs::read(&path)?, b"second");
+        assert_eq!(std::fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
+        let names: Vec<_> = std::fs::read_dir(path.parent().expect("a folder"))?
+            .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<io::Result<_>>()?;
+        assert_eq!(names, ["settings.conf"]);
+        std::fs::remove_dir_all(path.parent().expect("a folder"))?;
+        Ok(())
     }
 
     #[test]

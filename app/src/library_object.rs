@@ -80,7 +80,7 @@ pub mod qobject {
         fn delete_bookmark(&self, id: i64);
         #[qinvokable]
         #[cxx_name = "clearBookmarks"]
-        fn clear_bookmarks(&self);
+        fn clear_bookmarks(self: Pin<&mut Self>);
 
         /// Reads a browser's bookmarks file at `path` (a path or a `file:` URL) and adds what's new:
         /// `{added, folders, already, skipped}` or `{error: "unreadable" | "large" | "empty" | "failed"}`.
@@ -142,6 +142,7 @@ use sofa_core::settings::{KeyFile, SETTINGS};
 use sofa_core::sites;
 
 use crate::paths;
+use crate::reply::text;
 
 /// State behind [`qobject::Library`]: the open database, or `None` when it couldn't be opened (then every list is
 /// empty and changes are dropped, and the reason was printed once).
@@ -190,10 +191,6 @@ fn now() -> i64 {
 
 fn folder_id(id: i64) -> Option<FolderId> {
     (id > 0).then_some(FolderId(id))
-}
-
-fn text(value: &Value) -> QString {
-    QString::from(value.to_string().as_str())
 }
 
 fn sites_json(list: &[Site]) -> Value {
@@ -417,8 +414,8 @@ impl qobject::Library {
         }
     }
 
-    fn clear_bookmarks(&self) {
-        if let Some(db) = &self.db {
+    fn clear_bookmarks(self: Pin<&mut Self>) {
+        if let Some(db) = self.rust_mut().get_mut().db.as_mut() {
             or_log(db.clear_bookmarks(), ());
         }
     }
@@ -426,13 +423,11 @@ impl qobject::Library {
     fn import_file(self: Pin<&mut Self>, path: &QString) -> QString {
         let error = |e: &str| text(&json!({ "error": e }));
         let Some(path) = local_path(&String::from(path)) else { return error("unreadable") };
-        let size = std::fs::metadata(&path).map(|m| m.len());
-        match size {
-            Err(_) => return error("unreadable"),
-            Ok(n) if n > u64::try_from(bookmark_file::MAX_BYTES).unwrap_or(u64::MAX) => return error("large"),
-            Ok(_) => {}
-        }
-        let Ok(bytes) = std::fs::read(&path) else { return error("unreadable") };
+        let bytes = match bookmark_file::read_file(&path) {
+            Ok(bytes) => bytes,
+            Err(bookmark_file::FileError::Large) => return error("large"),
+            Err(bookmark_file::FileError::Unreadable) => return error("unreadable"),
+        };
         let contents = bookmark_file::read(&String::from_utf8_lossy(&bytes), now());
         if contents.entries.is_empty() && contents.folders.is_empty() && contents.skipped == 0 {
             return error("empty");

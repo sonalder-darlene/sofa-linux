@@ -125,30 +125,35 @@ impl Library {
         Self::with(Connection::open_in_memory()?)
     }
 
-    fn with(db: Connection) -> Result<Self> {
-        // What is deleted is overwritten as well, so a removed visit or bookmark can't be read back from the file.
-        db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF; PRAGMA secure_delete = ON;")?;
+    fn with(mut db: Connection) -> Result<Self> {
+        // A second Sofa (or a backup tool) holding the file briefly is waited for instead of failing at once. What is
+        // deleted is overwritten as well, so a removed visit or bookmark can't be read back from the file.
+        db.execute_batch(
+            "PRAGMA busy_timeout = 2000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF; PRAGMA secure_delete = ON;",
+        )?;
         let version: i64 = db.query_one("PRAGMA user_version", &[], |r| r.get(0))?;
         if version < 1 {
-            db.execute_batch(
-                "BEGIN;
-                 CREATE TABLE tiles (id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, position INTEGER NOT NULL);
+            // The tables, the default tiles and the version go in together: a stop in between can't leave a library
+            // that already says it is set up but has no tiles.
+            let tx = db.transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE tiles (id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, position INTEGER NOT NULL);
                  CREATE TABLE bookmarks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
                                          created INTEGER NOT NULL, folder INTEGER);
                  CREATE INDEX bookmarks_folder ON bookmarks (folder);
                  CREATE TABLE folders (id INTEGER PRIMARY KEY, parent INTEGER, title TEXT NOT NULL, created INTEGER NOT NULL);
                  CREATE TABLE history (id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL);
                  CREATE INDEX history_visited ON history (visited);
-                 CREATE INDEX history_url ON history (url);
-                 PRAGMA user_version = 1;
-                 COMMIT;",
+                 CREATE INDEX history_url ON history (url);",
             )?;
             for (i, (title, url)) in DEFAULT_TILES.iter().enumerate() {
-                db.execute(
+                tx.execute(
                     "INSERT INTO tiles (title, url, position) VALUES (?1, ?2, ?3)",
                     &[(*title).into(), (*url).into(), i.into()],
                 )?;
             }
+            tx.execute_batch("PRAGMA user_version = 1;")?;
+            tx.commit()?;
         }
         Ok(Self { db, most_visited: RefCell::new(None) })
     }
@@ -303,8 +308,12 @@ impl Library {
     /// # Errors
     ///
     /// A database failure.
-    pub fn clear_bookmarks(&self) -> Result<()> {
-        self.db.execute_batch("BEGIN; DELETE FROM bookmarks; DELETE FROM folders; COMMIT;")?;
+    pub fn clear_bookmarks(&mut self) -> Result<()> {
+        // A transaction that rolls back when a statement fails, so no half-open BEGIN is left on the connection.
+        let tx = self.db.transaction()?;
+        tx.execute("DELETE FROM bookmarks", &[])?;
+        tx.execute("DELETE FROM folders", &[])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -670,13 +679,19 @@ impl Library {
         let escaped = text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         let like = format!("%{escaped}%");
         self.sites(
+            // One row per address: the bookmark's when there is one (its title), else the latest visit's. Each
+            // history address is first reduced to its newest visit, so that row carries that visit's own title.
             "SELECT id, title, url FROM (
-               SELECT id, title, url, 2 AS rank, created AS t FROM bookmarks
-                 WHERE url LIKE ?1 ESCAPE '\\' OR title LIKE ?1 ESCAPE '\\'
-               UNION ALL
-               SELECT MAX(id), title, url, 1 AS rank, MAX(visited) AS t FROM history
-                 WHERE url LIKE ?1 ESCAPE '\\' OR title LIKE ?1 ESCAPE '\\' GROUP BY url
-             ) GROUP BY url ORDER BY MAX(rank) DESC, MAX(t) DESC LIMIT ?2",
+               SELECT id, title, url, rank, t,
+                      ROW_NUMBER() OVER (PARTITION BY url ORDER BY rank DESC, t DESC, id DESC) AS n
+                 FROM (
+                   SELECT id, title, url, 2 AS rank, created AS t FROM bookmarks
+                     WHERE url LIKE ?1 ESCAPE '\\' OR title LIKE ?1 ESCAPE '\\'
+                   UNION ALL
+                   SELECT id, title, url, 1 AS rank, visited AS t FROM history
+                     WHERE url LIKE ?1 ESCAPE '\\' OR title LIKE ?1 ESCAPE '\\'
+                 )
+             ) WHERE n = 1 ORDER BY rank DESC, t DESC LIMIT ?2",
             &[(&like).into(), limit.into()],
         )
     }
@@ -913,6 +928,61 @@ mod tests {
         l.record_visit("Other", "https://myxsite.example/", NOW)?;
         let s: Vec<String> = l.suggest("my_site", 6)?.into_iter().map(|s| s.title).collect();
         assert_eq!(s, ["Mine"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_page_both_bookmarked_and_visited_shows_the_bookmarks_title_once() -> Result<()> {
+        let l = lib();
+        l.add_bookmark("My title", "https://example.com/p", NOW - 5)?;
+        l.record_visit("Page's own title", "https://example.com/p", NOW)?;
+        l.record_visit("Older", "https://example.com/q", NOW - 9)?;
+        l.record_visit("Newer", "https://example.com/q", NOW - 1)?;
+        let s: Vec<(String, String)> = l.suggest("example.com", 6)?.into_iter().map(|s| (s.title, s.url)).collect();
+        assert_eq!(
+            s,
+            [
+                ("My title".to_owned(), "https://example.com/p".to_owned()),
+                ("Newer".to_owned(), "https://example.com/q".to_owned()),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_clear_leaves_no_open_transaction_and_no_change() -> Result<()> {
+        let mut l = lib();
+        l.add_bookmark("A", "https://a.example/", NOW)?;
+        l.add_folder(None, "F", NOW)?;
+        l.db.execute_batch("CREATE TRIGGER no_delete BEFORE DELETE ON folders BEGIN SELECT RAISE(ABORT, 'no'); END;")?;
+        assert!(l.clear_bookmarks().is_err());
+        // Nothing was removed, and a new transaction can begin: none is left open on the connection.
+        assert_eq!(l.bookmarks(None, 0)?.len(), 1);
+        l.db.transaction()?;
+        l.db.execute_batch("DROP TRIGGER no_delete;")?;
+        l.clear_bookmarks()?;
+        assert!(l.bookmarks(None, 0)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_setup_that_fails_leaves_nothing_behind() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("sofa-lib-setup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a test folder");
+        let path = dir.join("library.db");
+        {
+            // A table in the way makes the setup fail after it has made the tiles and bookmarks tables.
+            let db = Connection::open(&path)?;
+            db.execute_batch("CREATE TABLE history (x);")?;
+        }
+        assert!(Library::open(&path).is_err());
+        let db = Connection::open(&path)?;
+        let tables: i64 =
+            db.query_one("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('tiles', 'bookmarks')", &[], |r| r.get(0))?;
+        let version: i64 = db.query_one("PRAGMA user_version", &[], |r| r.get(0))?;
+        drop(db);
+        std::fs::remove_dir_all(&dir).expect("remove the test folder");
+        assert_eq!((tables, version), (0, 0));
         Ok(())
     }
 

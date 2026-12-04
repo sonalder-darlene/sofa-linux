@@ -5,8 +5,11 @@
 //! (on Android too) import as it is. The file comes from anywhere, so the reader is a small hand-written scanner with
 //! limits on everything, not an HTML parser.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
+use std::io::Read as _;
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
 
 use crate::folders::{self, MAX_DEPTH};
 use crate::sites::is_web_url;
@@ -52,6 +55,51 @@ pub const MAX_ENTRIES: usize = 20_000;
 /// At most this many folders are taken from one file; what is in any after them goes to the folder above.
 pub const MAX_FOLDERS: usize = 2_000;
 const MAX_TITLE: usize = 500;
+
+/// Why [`read_file`] gave nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileError {
+    /// The file can't be opened or read, or isn't an ordinary file (a pipe, a device or a folder).
+    Unreadable,
+    /// The file is larger than [`MAX_BYTES`].
+    Large,
+}
+
+/// `O_NONBLOCK` on Linux for every CPU Sofa builds for: opening a pipe this way returns at once instead of waiting
+/// for someone to write into it.
+const O_NONBLOCK: i32 = 0o4000;
+
+/// The bytes of the bookmarks file at `path`, at most [`MAX_BYTES`].
+///
+/// The file is opened first and looked at through that handle, so what is checked is what is read: a pipe or a device
+/// (which has no size, so the size check alone would pass it, and reading would never end) is refused, and so is a file
+/// that grew past the limit after it was checked.
+///
+/// # Errors
+///
+/// [`FileError::Unreadable`] or [`FileError::Large`].
+pub fn read_file(path: &Path) -> Result<Vec<u8>, FileError> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK)
+        .open(path)
+        .map_err(|_| FileError::Unreadable)?;
+    let meta = file.metadata().map_err(|_| FileError::Unreadable)?;
+    if !meta.is_file() {
+        return Err(FileError::Unreadable);
+    }
+    let limit = u64::try_from(MAX_BYTES).unwrap_or(u64::MAX);
+    if meta.len() > limit {
+        return Err(FileError::Large);
+    }
+    let mut bytes = Vec::new();
+    // One byte more than the limit tells a file that grew from one that fits exactly.
+    file.by_ref().take(limit.saturating_add(1)).read_to_end(&mut bytes).map_err(|_| FileError::Unreadable)?;
+    if bytes.len() > MAX_BYTES {
+        return Err(FileError::Large);
+    }
+    Ok(bytes)
+}
 
 /// The bookmarks in `html`, each with its folder; `now` (milliseconds) caps dates in the future.
 ///
@@ -340,20 +388,20 @@ fn decode(text: &str) -> String {
     if !text.contains('&') {
         return text.to_owned();
     }
-    let named: HashMap<&str, &str> = NAMED.iter().copied().collect();
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         let after = &rest[amp + 1..];
-        let decoded = after.find(';').filter(|semi| *semi <= 9).and_then(|semi| {
+        // Only the next ten bytes can hold the `;`: looking further would rescan the rest of the text at every `&`.
+        let decoded = after.bytes().take(10).position(|b| b == b';').and_then(|semi| {
             let e = &after[..semi];
             let c = if let Some(hex) = e.strip_prefix("#x").or_else(|| e.strip_prefix("#X")) {
                 u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).filter(|c| *c != '\0').map(String::from)
             } else if let Some(dec) = e.strip_prefix('#') {
                 dec.parse::<u32>().ok().and_then(char::from_u32).filter(|c| *c != '\0').map(String::from)
             } else {
-                named.get(e.to_ascii_lowercase().as_str()).map(|s| (*s).to_owned())
+                NAMED.iter().find(|(name, _)| name.eq_ignore_ascii_case(e)).map(|(_, s)| (*s).to_owned())
             };
             c.map(|c| (c, semi))
         });
@@ -533,6 +581,49 @@ mod tests {
         assert_eq!(c.skipped, 5);
     }
 
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("sofa-bmfile-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a test folder");
+        dir
+    }
+
+    #[test]
+    fn a_file_is_read_up_to_the_limit_and_refused_above_it() {
+        let dir = test_dir("size");
+        let ok = dir.join("ok.html");
+        std::fs::write(&ok, b"<DL></DL>").expect("write");
+        assert_eq!(read_file(&ok), Ok(b"<DL></DL>".to_vec()));
+        let exact = dir.join("exact.html");
+        std::fs::File::create(&exact).and_then(|f| f.set_len(MAX_BYTES as u64)).expect("a sparse file");
+        assert_eq!(read_file(&exact).map(|b| b.len()), Ok(MAX_BYTES));
+        let big = dir.join("big.html");
+        std::fs::File::create(&big).and_then(|f| f.set_len(MAX_BYTES as u64 + 1)).expect("a sparse file");
+        assert_eq!(read_file(&big), Err(FileError::Large));
+        assert_eq!(read_file(&dir.join("missing.html")), Err(FileError::Unreadable));
+        // A folder opens, but isn't a file.
+        assert_eq!(read_file(&dir), Err(FileError::Unreadable));
+        std::fs::remove_dir_all(&dir).expect("remove the test folder");
+    }
+
+    #[test]
+    fn a_pipe_is_refused_at_once_instead_of_waiting_for_a_writer() {
+        let dir = test_dir("fifo");
+        let fifo = dir.join("pipe.html");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status().is_ok_and(|s| s.success());
+        assert!(made, "mkfifo");
+        // Run it on a thread: a reader that blocks fails the test instead of hanging it.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let path = fifo.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(read_file(&path));
+        });
+        let got = rx.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(got, Ok(Err(FileError::Unreadable)));
+        // A device with no end is refused the same way.
+        assert_eq!(read_file(Path::new("/dev/zero")), Err(FileError::Unreadable));
+        std::fs::remove_dir_all(&dir).expect("remove the test folder");
+    }
+
     #[test]
     fn nameless_folders_open_into_the_one_above() {
         let html = "<DL><DT><H3>A</H3><DL><DT><H3></H3><DL><DT><A HREF=\"https://x.example/\">X</A></DL></DL></DL>";
@@ -552,6 +643,20 @@ mod tests {
         let c = read(&html, NOW);
         assert_eq!(c.folders.len(), MAX_FOLDERS);
         assert_eq!(c.folders[0], FolderEntry { path: vec!["A".into()], added: Some(10_000) });
+    }
+
+    #[test]
+    fn many_ampersands_without_a_semicolon_decode_in_linear_time() {
+        let text = "&".repeat(400_000);
+        let started = std::time::Instant::now();
+        assert_eq!(decode(&text), text);
+        assert!(started.elapsed() < std::time::Duration::from_secs(1), "decoding took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn entities_decode_by_number_and_by_name_in_any_case() {
+        assert_eq!(decode("a &amp; b &#38; &#x26; &AMP; &Mdash;"), "a & b & & & \u{2014}");
+        assert_eq!(decode("&bogus; &#0; &"), "&bogus; &#0; &");
     }
 
     #[test]
