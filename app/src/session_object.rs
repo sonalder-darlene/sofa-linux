@@ -7,6 +7,9 @@ pub mod qobject {
         include!("cxx-qt-lib/qstring.h");
         /// Qt's string.
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qlist.h");
+        /// Qt's list of integers (a JavaScript array in QML).
+        type QList_i32 = cxx_qt_lib::QList<i32>;
     }
 
     extern "RustQt" {
@@ -117,9 +120,9 @@ pub mod qobject {
         /// The tab in sight, or -1.
         #[qinvokable]
         fn current(&self) -> i32;
-        /// The ids in strip order, as a JSON array.
+        /// The ids in strip order.
         #[qinvokable]
-        fn order(&self) -> QString;
+        fn order(&self) -> QList_i32;
         #[qinvokable]
         #[cxx_name = "isFull"]
         fn is_full(&self) -> bool;
@@ -129,15 +132,15 @@ pub mod qobject {
         /// Ctrl+Shift+Tab); -1 while there are none.
         #[qinvokable]
         fn neighbour(&self, steps: i32) -> i32;
-        /// Of the loaded tabs out of sight (`live`: JSON array of ids), those to unload: past the `keep` most recent,
-        /// or out of sight for ten minutes. A JSON array.
+        /// Of the loaded tabs out of sight (`live`: their ids), those to unload: past the `keep` most recent, or out
+        /// of sight for ten minutes.
         #[qinvokable]
         #[cxx_name = "toUnload"]
-        fn to_unload(&self, keep: i32, live: &QString) -> QString;
+        fn to_unload(&self, keep: i32, live: &QList_i32) -> QList_i32;
         /// Milliseconds until the next loaded tab out of sight has rested long enough, or -1.
         #[qinvokable]
         #[cxx_name = "nextRest"]
-        fn next_rest(&self, live: &QString) -> i32;
+        fn next_rest(&self, live: &QList_i32) -> i32;
     }
 }
 
@@ -145,7 +148,7 @@ use std::pin::Pin;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use cxx_qt::CxxQtType;
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QList, QString};
 use serde_json::{Value, json};
 use sofa_core::address::{self, SearchEngine};
 use sofa_core::settings::{KeyFile, SESSION, SETTINGS};
@@ -352,10 +355,6 @@ impl TabOrderRust {
     }
 }
 
-fn ids(json: &QString) -> Vec<i32> {
-    serde_json::from_str(&String::from(json)).unwrap_or_default()
-}
-
 impl qobject::TabOrder {
     fn add(self: Pin<&mut Self>, id: i32, after: i32) -> bool {
         let mut this = self.rust_mut();
@@ -377,8 +376,8 @@ impl qobject::TabOrder {
         self.list.current().unwrap_or(-1)
     }
 
-    fn order(&self) -> QString {
-        text(&json!(self.list.items()))
+    fn order(&self) -> QList<i32> {
+        QList::from(self.list.items())
     }
 
     fn is_full(&self) -> bool {
@@ -393,8 +392,8 @@ impl qobject::TabOrder {
         isize::try_from(steps).ok().and_then(|s| self.list.neighbour(s)).unwrap_or(-1)
     }
 
-    fn to_unload(&self, keep: i32, live: &QString) -> QString {
-        let live = ids(live);
+    fn to_unload(&self, keep: i32, live: &QList<i32>) -> QList<i32> {
+        let live = Vec::from(live);
         let is_live = |t: i32| live.contains(&t);
         let mut out = self.list.beyond(usize::try_from(keep).unwrap_or(0), is_live);
         for t in self.list.rested(self.rest_ms, self.now(), is_live) {
@@ -402,11 +401,11 @@ impl qobject::TabOrder {
                 out.push(t);
             }
         }
-        text(&json!(out))
+        QList::from(out)
     }
 
-    fn next_rest(&self, live: &QString) -> i32 {
-        let live = ids(live);
+    fn next_rest(&self, live: &QList<i32>) -> i32 {
+        let live = Vec::from(live);
         self.list
             .next_rest(self.rest_ms, self.now(), |t| live.contains(&t))
             .map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX))

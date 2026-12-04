@@ -21,7 +21,9 @@ fn main() {
         "qml/BrowseMenu.qml",
         "qml/ChoiceDialog.qml",
         "qml/HistoryScreen.qml",
+        "qml/KeyboardShortcuts.qml",
         "qml/ListRow.qml",
+        "qml/PageView.qml",
         "qml/Pointer.qml",
         "qml/SearchScreen.qml",
         "qml/SettingsScreen.qml",
@@ -30,6 +32,7 @@ fn main() {
         "qml/SiteIcon.qml",
         "qml/StartPage.qml",
         "qml/TextDialog.qml",
+        "qml/WindowCatcher.qml",
         "qml/words.js",
     ];
     CxxQtBuilder::new_qml_module(QmlModule::new("Sofa").qml_files(qml).depend("QtQuick"))

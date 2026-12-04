@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// One tab's page: a web engine view with Sofa's rules around it (quiet while out of sight, the pop-up and redirect
+// rules, dialogs in Sofa's own dialogs, history, full screen). `main` is the browser window it lives in.
+
+import QtQuick
+import QtWebEngine
+import Sofa
+
+WebEngineView {
+    id: view
+
+    // The browser window this page lives in (what it shows, its tabs, its dialogs).
+    required property var main
+    property int tabId: -1
+    // The page process ended while out of sight: reload when shown.
+    property bool stopped: false
+    // When the page process ended lately while the page was in sight (milliseconds since 1970).
+    property var crashTimes: []
+    // History counts the visits the user made: the next load is Sofa's own (a tab brought back at start, an
+    // unloaded tab shown again, a reload after a crash) and doesn't count.
+    property bool quietLoad: false
+    // Whether the load under way counts as a visit; a reload doesn't.
+    property bool countsAsVisit: true
+    readonly property var tab: (main.revision, main.tabs[tabId] || null)
+
+    // Running again; an unloaded page loads anew, which isn't a visit.
+    function wake() {
+        if (lifecycleState === WebEngineView.LifecycleState.Discarded) {
+            quietLoad = true;
+        }
+        if (lifecycleState !== WebEngineView.LifecycleState.Active) {
+            lifecycleState = WebEngineView.LifecycleState.Active;
+        }
+    }
+
+    function reloadQuietly() {
+        quietLoad = true;
+        reload();
+    }
+
+    // Runs `script` in the page's frames, every one of them, where the page's own scripts can't interfere.
+    function runInFrames(script) {
+        const frames = [mainFrame];
+        while (frames.length > 0) {
+            const frame = frames.pop();
+            frame.runJavaScript(script, WebEngineScript.ApplicationWorld, () => {});
+            frames.push(...frame.children);
+        }
+    }
+
+    // Takes the focus out of the page's text field (in whichever frame it is), so the on-screen keyboard
+    // hides and the remote's keys mean the pointer again. A frame that holds the focus is let go from the
+    // page around it; an editable page or frame (a rich text editor) is let go of itself.
+    function leaveField() {
+        runInFrames("{ const e = document.activeElement; if (e && (e.tagName === 'IFRAME' || e.isContentEditable"
+                    + " || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))) e.blur(); }");
+    }
+
+    // Stops what the page plays: every <video> and <audio> in every frame, so it stays paused when the page
+    // comes back (the user starts it again).
+    function pauseMedia() {
+        runInFrames("for (const m of document.querySelectorAll('video, audio')) { if (!m.paused) m.pause(); }");
+    }
+
+    anchors.fill: parent
+    // In sight: Sofa shows this tab, and Sofa's window itself can be seen.
+    visible: main.screen === "page" && main.currentId === tabId && main.host.windowShown
+    activeFocusOnPress: true
+    settings.focusOnNavigationEnabled: false
+    // A page sees only the network address the internet sees (no local one through WebRTC), and a local
+    // file can't read other files.
+    settings.webRTCPublicInterfacesOnly: true
+    settings.localContentCanAccessFileUrls: false
+
+    // Out of sight (another tab or screen in front, or Sofa's window hidden): muted at once, then its media
+    // paused and the page frozen, so it can't play, run or open anything. In sight: running again, its media
+    // still paused. The steps wait a little so a window hidden for a blink doesn't stop a video.
+    onVisibleChanged: {
+        // A question this page asked goes unanswered no longer than the page is in sight. (While the view is being
+        // made, this can run before `main` is given.)
+        if (!visible && main) {
+            main.dropPageRequest(view);
+        }
+        if (visible) {
+            quietSteps.stop();
+            audioMuted = false;
+            wake();
+            if (stopped) {
+                stopped = false;
+                reloadQuietly();
+            }
+        } else {
+            audioMuted = true;
+            quietSteps.step = 0;
+            quietSteps.restart();
+        }
+    }
+
+    Timer {
+        id: quietSteps
+
+        property int step: 0
+
+        interval: 400
+        repeat: true
+        onTriggered: {
+            if (view.visible || view.lifecycleState !== WebEngineView.LifecycleState.Active) {
+                stop();
+            } else if (step++ === 0) {
+                // The pause runs before the freeze, which would hold it back.
+                view.pauseMedia();
+            } else {
+                stop();
+                view.lifecycleState = WebEngineView.LifecycleState.Frozen;
+            }
+        }
+    }
+
+    onUrlChanged: {
+        const t = main.tabs[tabId];
+        if (t && url.toString() !== "" && url.toString() !== t.url) {
+            t.url = url.toString();
+            main.revision++;
+            main.scheduleSave();
+        }
+    }
+
+    onTitleChanged: {
+        const t = main.tabs[tabId];
+        if (!t) {
+            return;
+        }
+        t.title = title;
+        main.revision++;
+        if (!t.private) {
+            Library.updateTitle(url.toString(), title);
+        }
+    }
+
+    // The pop-up and redirect rules of this tab: what the user pressed explains where the page may go.
+    property PopupGuard guard: PopupGuard {}
+    // Between a load's start and its end (the engine's own "loading" turns on earlier, for any navigation).
+    property bool inLoad: false
+
+    // Opens a window's first address in this tab, unless the pop-up rules block it. Only web pages open.
+    function openWindow(target, opener, link) {
+        if (!visible || !Session.isWebUrl(target)) {
+            return;
+        }
+        if (guard.window(target, opener, link)) {
+            // The window came from a press, so its redirects are the user's too.
+            guard.userNavigation();
+            url = target;
+        } else {
+            guard.blocked(target);
+            main.notify(qsTr("Blocked a pop-up. To open it, use Allow once in the menu."));
+        }
+    }
+
+    // The profile's press script (Host) says here what each press landed on.
+    onJavaScriptConsoleMessage: (level, message, lineNumber, sourceId) => guard.report(message)
+
+    onNavigationRequested: request => {
+        if (!request.isMainFrame) {
+            return;
+        }
+        const type = request.navigationType;
+        // The engine calls a meta refresh and location.replace() redirects too; those come once the page has
+        // loaded, while a server's redirect comes during its navigation's load. Only that one is a hop.
+        const redirect = type === WebEngineNavigationRequest.RedirectNavigation && inLoad;
+        if (type === WebEngineNavigationRequest.TypedNavigation
+                || type === WebEngineNavigationRequest.BackForwardNavigation
+                || type === WebEngineNavigationRequest.ReloadNavigation) {
+            // Sofa's own loads, Back and Reload: not the page's doing.
+            guard.userNavigation();
+        } else {
+            // Qt 6.12 says whether a press started it; before that, a recent press counts.
+            const gesture = request.userInitiated === undefined ? -1 : request.userInitiated ? 1 : 0;
+            const target = request.url.toString();
+            if (!guard.navigation(target, url.toString(), gesture, redirect)) {
+                request.reject();
+                guard.blocked(target);
+                main.notify(qsTr("Blocked a redirect. To follow it, use Allow once in the menu."));
+                return;
+            }
+        }
+        // A redirect keeps what the navigation it belongs to decided.
+        if (redirect) {
+            return;
+        }
+        countsAsVisit = !quietLoad && type !== WebEngineNavigationRequest.ReloadNavigation;
+        quietLoad = false;
+    }
+
+    onLoadingChanged: loadingInfo => {
+        if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus) {
+            guard.pageStarted();
+        }
+        inLoad = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
+        // A load the engine starts without asking (an unloaded page coming back) still meets Sofa's mark.
+        if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus && quietLoad) {
+            countsAsVisit = false;
+            quietLoad = false;
+        }
+        const t = main.tabs[tabId];
+        if (t && !t.private && countsAsVisit && loadingInfo.status === WebEngineLoadingInfo.LoadSucceededStatus) {
+            Library.recordVisit(title, loadingInfo.url.toString());
+        }
+    }
+
+    // Private by default: pages get no camera, microphone, location, screen or notifications.
+    onPermissionRequested: permission => permission.deny()
+
+    // What a page asks with a dialog (alert, confirm, prompt, sign in) is asked in Sofa's own dialogs, which
+    // the remote can answer; the engine's own would stay unseen and unreachable. Choosing a file or a colour
+    // is not offered yet.
+    property var dialogTimes: []
+    onJavaScriptDialogRequested: request => main.askPage(view, request)
+    onAuthenticationDialogRequested: request => main.askLogin(view, request)
+    onFileDialogRequested: request => {
+        request.accepted = true;
+        request.dialogReject();
+        if (visible) {
+            main.notify(qsTr("Choosing a file is not possible in Sofa yet"));
+        }
+    }
+    onColorDialogRequested: request => {
+        request.accepted = true;
+        request.dialogReject();
+    }
+
+    // A window the page opens on a press (a link with target=_blank, window.open on a click) opens in this
+    // tab if the pop-up rules allow it; windows a page opens on its own are dropped. Only the user opens tabs.
+    // A window opened blank gets its address later: a hidden view catches the first one.
+    onNewWindowRequested: request => {
+        if (!guard.windowRequested(request.userInitiated)) {
+            main.notify(qsTr("Pop-up blocked"));
+            return;
+        }
+        // What the press was on now, before the page can move things.
+        const link = guard.link();
+        const opener = url.toString();
+        const first = request.requestedUrl.toString();
+        if (first === "" || first === "about:blank") {
+            main.catchWindow(view, request, opener, link);
+        } else {
+            openWindow(first, opener, link);
+        }
+    }
+
+    // A link held with OK (or right-clicked): Sofa's link menu instead of the engine's.
+    onContextMenuRequested: request => {
+        request.accepted = true;
+        const link = request.linkUrl.toString();
+        const found = link !== "" && Session.isWebUrl(link);
+        main.pointerView.answered(found);
+        if (found) {
+            main.askLink(link, request.linkText);
+        }
+    }
+
+    // Leaving the page's full screen gives the window back the mode it had before (F11 may have changed it).
+    onFullScreenRequested: request => {
+        request.accept();
+        if (request.toggleOn) {
+            if (main.visibility !== Window.FullScreen) {
+                main.windowedBeforePage = true;
+            }
+            main.showFullScreen();
+        } else if (main.windowedBeforePage) {
+            main.windowedBeforePage = false;
+            main.showNormal();
+        }
+    }
+
+    // The engine's page process ended (out of memory, a crash): the tab reloads now if in sight, or else
+    // when shown again.
+    onRenderProcessTerminated: (status, code) => {
+        if (status === WebEngineView.NormalTerminationStatus) {
+            return;
+        }
+        if (visible) {
+            // A page that stops again and again is left alone after two tries in half a minute.
+            const now = Date.now();
+            crashTimes = crashTimes.filter(t => now - t < 30000).concat([now]);
+            if (crashTimes.length > 2) {
+                main.notify(qsTr("This page keeps stopping. Open it again from the menu to try once more."));
+                stopped = true;
+                crashTimes = [];
+            } else {
+                main.notify(qsTr("This page stopped. Reloading it."));
+                reloadQuietly();
+            }
+        } else {
+            stopped = true;
+        }
+    }
+}

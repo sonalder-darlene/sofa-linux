@@ -59,6 +59,8 @@ T.ApplicationWindow {
     // Each reads `revision`: `currentTab` stays the same object while its fields change.
     readonly property string currentUrl: (revision, currentTab ? currentTab.url : "")
     readonly property var currentView: (revision, currentTab ? currentTab.view : null)
+    // The pointer over the page (a page view tells it whether its press found a link).
+    readonly property Item pointerView: pointer
     // How many pages out of sight stay loaded on this computer.
     readonly property int liveKeep: Session.liveBackground()
     property double lastBackOnStart: 0
@@ -131,11 +133,8 @@ T.ApplicationWindow {
                 return;
             }
             // In a tab of its own, unless the tab in sight is empty or no tab fits, as on Android.
-            if (root.currentUrl !== "" && !root.order.isFull()) {
-                root.openInNewTab(url);
-            } else {
-                root.openInCurrent(url);
-            }
+            root.selectTabForPage();
+            root.openInCurrent(url);
         }
         function onRemoteKey(key, pressed) {
             if (key === Qt.Key_Back || key === Qt.Key_Escape) {
@@ -175,6 +174,7 @@ T.ApplicationWindow {
     function viewOf(tab) {
         if (!tab.view) {
             tab.view = pageComponent.createObject(pageLayer, {
+                main: root,
                 tabId: tab.id,
                 profile: tab.private ? root.privateProfile : root.profile
             });
@@ -255,6 +255,7 @@ T.ApplicationWindow {
         showPage();
     }
 
+    // A tab for `url` beside the one in sight, shown ("" gives an empty tab, which shows the start page).
     function openInNewTab(url) {
         const id = addTab(url, currentId);
         if (id < 0) {
@@ -266,13 +267,15 @@ T.ApplicationWindow {
     }
 
     function newTab() {
-        const id = addTab("", currentId);
-        if (id < 0) {
-            notify(qsTr("Up to 10 tabs: close one to open another"));
-            return;
+        openInNewTab("");
+    }
+
+    // Selects the tab a page is to go in (an address from another app, "Open at start"): a new one beside the tab in
+    // sight, unless that one is empty or no tab fits, in which case it is the one in sight.
+    function selectTabForPage() {
+        if (currentUrl !== "" && !order.isFull()) {
+            selectTab(addTab("", currentId));
         }
-        selectTab(id);
-        showStart();
     }
 
     function closeTabs(ids) {
@@ -299,7 +302,7 @@ T.ApplicationWindow {
     }
 
     function askCloseTabs(id) {
-        const ids = JSON.parse(order.order());
+        const ids = order.order();
         const options = [{ text: qsTr("Close tab"), value: "this" }];
         if (ids.length > 1) {
             options.push({ text: qsTr("Close other tabs"), value: "others" });
@@ -319,16 +322,16 @@ T.ApplicationWindow {
 
     // Unloads the pages out of sight that the rules say go (past the few most recent, or out of sight ten minutes).
     function trimTabs() {
-        const live = JSON.parse(order.order()).filter(id => id !== currentId && tabs[id] && tabs[id].view
+        const live = order.order().filter(id => id !== currentId && tabs[id] && tabs[id].view
                                                       && tabs[id].view.lifecycleState !== WebEngineView.LifecycleState.Discarded);
-        for (const id of JSON.parse(order.toUnload(liveKeep, JSON.stringify(live)))) {
+        for (const id of order.toUnload(liveKeep, live)) {
             const view = tabs[id].view;
             if (!view.visible) {
                 view.lifecycleState = WebEngineView.LifecycleState.Discarded;
             }
         }
         const still = live.filter(id => tabs[id].view.lifecycleState !== WebEngineView.LifecycleState.Discarded);
-        const wait = order.nextRest(JSON.stringify(still));
+        const wait = order.nextRest(still);
         if (wait >= 0) {
             restTimer.interval = wait + 1000;
             restTimer.restart();
@@ -360,7 +363,7 @@ T.ApplicationWindow {
         }
         privateProfile = profile;
         // The normal tabs are unloaded while private browsing is on; they come back with their history after.
-        for (const id of JSON.parse(normalOrder.order())) {
+        for (const id of normalOrder.order()) {
             const view = tabs[id].view;
             if (view) {
                 view.lifecycleState = WebEngineView.LifecycleState.Discarded;
@@ -377,7 +380,7 @@ T.ApplicationWindow {
     }
 
     function leavePrivate() {
-        for (const id of JSON.parse(privateOrder.order())) {
+        for (const id of privateOrder.order()) {
             const tab = tabs[id];
             if (tab && tab.view) {
                 leaveFullScreen(tab.view);
@@ -679,7 +682,7 @@ T.ApplicationWindow {
 
     function saveNow() {
         saveTimer.stop();
-        const ids = JSON.parse(normalOrder.order());
+        const ids = normalOrder.order();
         const current = normalOrder.current();
         Session.saveTabs(JSON.stringify(ids.map(id => tabs[id] ? tabs[id].url : "")), Math.max(0, ids.indexOf(current)));
         const inSight = (screen === "page") && !privateMode ? currentUrl : "";
@@ -723,9 +726,7 @@ T.ApplicationWindow {
         if (startUrl !== "") {
             // An address from the command line (another app) opens in a tab of its own, unless the tab in sight is
             // empty or no tab fits.
-            if (currentUrl !== "" && !order.isFull()) {
-                selectTab(addTab("", currentId));
-            }
+            selectTabForPage();
             currentTab.url = startUrl;
             currentTab.quiet = false;
             show = showPage;
@@ -736,13 +737,11 @@ T.ApplicationWindow {
                 show = showPage;
             } else if (choice === "page" && address !== "") {
                 // A tab already on that site is reused, so restarts don't pile up tabs.
-                const same = JSON.parse(order.order()).find(id => Session.sameSite(tabs[id].url, address));
+                const same = order.order().find(id => Session.sameSite(tabs[id].url, address));
                 if (same !== undefined) {
                     selectTab(same);
                 } else {
-                    if (currentUrl !== "" && !order.isFull()) {
-                        selectTab(addTab("", currentId));
-                    }
+                    selectTabForPage();
                     currentTab.url = address;
                     currentTab.quiet = true;
                 }
@@ -781,88 +780,9 @@ T.ApplicationWindow {
             }, 0);
     }
 
-    Shortcut {
-        sequence: "F11"
-        onActivated: root.visibility === Window.FullScreen ? root.showNormal() : root.showFullScreen()
-    }
-    Shortcut {
-        sequences: ["HomePage", "Alt+Home"]
-        onActivated: root.goHome()
-    }
-    // With the pointer off (or a mouse in use), the page has the keys; these still reach Sofa.
-    Shortcut {
-        sequences: ["Back", "Esc"]
-        enabled: root.screen === "page" && !root.menuShown && !root.dialogOpen && !root.host.remoteKeys
-        onActivated: root.pageBack()
-    }
-    Shortcut {
-        sequence: "Menu"
-        enabled: root.screen === "page" && !root.menuShown && !root.dialogOpen && !root.host.remoteKeys
-        onActivated: root.openMenu()
-    }
-    Shortcut {
-        sequence: "Forward"
-        enabled: root.screen === "page" && !root.dialogOpen && !root.host.remoteKeys
-        onActivated: root.pageForward()
-    }
-    Shortcut {
-        sequences: [StandardKey.Refresh]
-        enabled: root.screen === "page" && root.currentView !== null
-        onActivated: root.currentView.reload()
-    }
-
-    // A keyboard's shortcuts, as in desktop browsers. On a page or the start page, never over a dialog.
-    readonly property bool shortcutsOn: (screen === "page" || screen === "start") && !dialogOpen
-    Shortcut {
-        sequences: ["Ctrl+L", "F6"]
-        enabled: root.shortcutsOn
-        onActivated: root.screen === "page" ? root.menuAction("address") : startPage.search()
-    }
-    Shortcut {
-        sequence: "Ctrl+T"
-        enabled: root.shortcutsOn
-        onActivated: root.newTab()
-    }
-    Shortcut {
-        sequence: "Ctrl+W"
-        enabled: root.shortcutsOn
-        onActivated: root.closeTabs([root.currentId])
-    }
-    Shortcut {
-        sequences: ["Ctrl+Tab", "Ctrl+PgDown"]
-        enabled: root.shortcutsOn
-        onActivated: root.stepTab(1)
-    }
-    Shortcut {
-        // Shift+Tab arrives as Backtab, with or without Shift among the modifiers.
-        sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab", "Ctrl+Backtab", "Ctrl+PgUp"]
-        enabled: root.shortcutsOn
-        onActivated: root.stepTab(-1)
-    }
-    Shortcut {
-        sequence: "Alt+Left"
-        enabled: root.shortcutsOn && root.screen === "page"
-        onActivated: root.pageHistory(false)
-    }
-    Shortcut {
-        sequence: "Alt+Right"
-        enabled: root.shortcutsOn && root.screen === "page"
-        onActivated: root.pageHistory(true)
-    }
-    Shortcut {
-        sequences: ["Ctrl++", "Ctrl+=", "Ctrl+Shift+=", "Ctrl+Num++"]
-        enabled: root.shortcutsOn && root.screen === "page"
-        onActivated: root.keyZoom("zoomIn")
-    }
-    Shortcut {
-        sequences: ["Ctrl+-", "Ctrl+Num+-"]
-        enabled: root.shortcutsOn && root.screen === "page"
-        onActivated: root.keyZoom("zoomOut")
-    }
-    Shortcut {
-        sequences: ["Ctrl+0", "Ctrl+Num+0"]
-        enabled: root.shortcutsOn && root.screen === "page"
-        onActivated: root.keyZoom("zoomReset")
+    KeyboardShortcuts {
+        main: root
+        onStartSearchRequested: startPage.search()
     }
 
     // --- What is on screen ----------------------------------------------------------------------------------------
@@ -900,7 +820,7 @@ T.ApplicationWindow {
             zoom: root.currentView ? root.currentView.zoomFactor : 1
             tabs: {
                 root.revision;
-                const ids = JSON.parse(root.order.order());
+                const ids = root.order.order();
                 const list = ids.map(id => root.tabs[id]).filter(t => t);
                 const names = JSON.parse(Session.tabNames(JSON.stringify(list.map(t => t.title)),
                                                           JSON.stringify(list.map(t => t.url)), qsTr("New tab")));
@@ -919,354 +839,18 @@ T.ApplicationWindow {
     Component {
         id: pageComponent
 
-        WebEngineView {
-            id: view
-
-            property int tabId: -1
-            // The page process ended while out of sight: reload when shown.
-            property bool stopped: false
-            // When the page process ended lately while the page was in sight (milliseconds since 1970).
-            property var crashTimes: []
-            // History counts the visits the user made: the next load is Sofa's own (a tab brought back at start, an
-            // unloaded tab shown again, a reload after a crash) and doesn't count.
-            property bool quietLoad: false
-            // Whether the load under way counts as a visit; a reload doesn't.
-            property bool countsAsVisit: true
-            readonly property var tab: (root.revision, root.tabs[tabId] || null)
-
-            // Running again; an unloaded page loads anew, which isn't a visit.
-            function wake() {
-                if (lifecycleState === WebEngineView.LifecycleState.Discarded) {
-                    quietLoad = true;
-                }
-                if (lifecycleState !== WebEngineView.LifecycleState.Active) {
-                    lifecycleState = WebEngineView.LifecycleState.Active;
-                }
-            }
-
-            function reloadQuietly() {
-                quietLoad = true;
-                reload();
-            }
-
-            // Takes the focus out of the page's text field (in whichever frame it is), so the on-screen keyboard
-            // hides and the remote's keys mean the pointer again. A frame that holds the focus is let go from the
-            // page around it; an editable page or frame (a rich text editor) is let go of itself.
-            function leaveField() {
-                const script = "{ const e = document.activeElement; if (e && (e.tagName === 'IFRAME' || e.isContentEditable"
-                             + " || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))) e.blur(); }";
-                const frames = [mainFrame];
-                while (frames.length > 0) {
-                    const frame = frames.pop();
-                    frame.runJavaScript(script, WebEngineScript.ApplicationWorld, () => {});
-                    frames.push(...frame.children);
-                }
-            }
-
-            // Stops what the page plays: every <video> and <audio> in every frame, so it stays paused when the page
-            // comes back (the user starts it again). Run where the page's scripts can't interfere.
-            function pauseMedia() {
-                const script = "for (const m of document.querySelectorAll('video, audio')) { if (!m.paused) m.pause(); }";
-                const frames = [mainFrame];
-                while (frames.length > 0) {
-                    const frame = frames.pop();
-                    frame.runJavaScript(script, WebEngineScript.ApplicationWorld, () => {});
-                    frames.push(...frame.children);
-                }
-            }
-
-            anchors.fill: parent
-            // In sight: Sofa shows this tab, and Sofa's window itself can be seen.
-            visible: root.screen === "page" && root.currentId === tabId && root.host.windowShown
-            activeFocusOnPress: true
-            settings.focusOnNavigationEnabled: false
-            // A page sees only the network address the internet sees (no local one through WebRTC), and a local
-            // file can't read other files.
-            settings.webRTCPublicInterfacesOnly: true
-            settings.localContentCanAccessFileUrls: false
-
-            // Out of sight (another tab or screen in front, or Sofa's window hidden): muted at once, then its media
-            // paused and the page frozen, so it can't play, run or open anything. In sight: running again, its media
-            // still paused. The steps wait a little so a window hidden for a blink doesn't stop a video.
-            onVisibleChanged: {
-                // A question this page asked goes unanswered no longer than the page is in sight.
-                if (!visible) {
-                    root.dropPageRequest(view);
-                }
-                if (visible) {
-                    quietSteps.stop();
-                    audioMuted = false;
-                    wake();
-                    if (stopped) {
-                        stopped = false;
-                        reloadQuietly();
-                    }
-                } else {
-                    audioMuted = true;
-                    quietSteps.step = 0;
-                    quietSteps.restart();
-                }
-            }
-
-            Timer {
-                id: quietSteps
-
-                property int step: 0
-
-                interval: 400
-                repeat: true
-                onTriggered: {
-                    if (view.visible || view.lifecycleState !== WebEngineView.LifecycleState.Active) {
-                        stop();
-                    } else if (step++ === 0) {
-                        // The pause runs before the freeze, which would hold it back.
-                        view.pauseMedia();
-                    } else {
-                        stop();
-                        view.lifecycleState = WebEngineView.LifecycleState.Frozen;
-                    }
-                }
-            }
-
-            onUrlChanged: {
-                const t = root.tabs[tabId];
-                if (t && url.toString() !== "" && url.toString() !== t.url) {
-                    t.url = url.toString();
-                    root.revision++;
-                    root.scheduleSave();
-                }
-            }
-
-            onTitleChanged: {
-                const t = root.tabs[tabId];
-                if (!t) {
-                    return;
-                }
-                t.title = title;
-                root.revision++;
-                if (!t.private) {
-                    Library.updateTitle(url.toString(), title);
-                }
-            }
-
-            // The pop-up and redirect rules of this tab: what the user pressed explains where the page may go.
-            property PopupGuard guard: PopupGuard {}
-            // Between a load's start and its end (the engine's own "loading" turns on earlier, for any navigation).
-            property bool inLoad: false
-
-            // Opens a window's first address in this tab, unless the pop-up rules block it. Only web pages open.
-            function openWindow(target, opener, link) {
-                if (!visible || !Session.isWebUrl(target)) {
-                    return;
-                }
-                if (guard.window(target, opener, link)) {
-                    // The window came from a press, so its redirects are the user's too.
-                    guard.userNavigation();
-                    url = target;
-                } else {
-                    guard.blocked(target);
-                    root.notify(qsTr("Blocked a pop-up. To open it, use Allow once in the menu."));
-                }
-            }
-
-            // The profile's press script (Host) says here what each press landed on.
-            onJavaScriptConsoleMessage: (level, message, lineNumber, sourceId) => guard.report(message)
-
-            onNavigationRequested: request => {
-                if (!request.isMainFrame) {
-                    return;
-                }
-                const type = request.navigationType;
-                // The engine calls a meta refresh and location.replace() redirects too; those come once the page has
-                // loaded, while a server's redirect comes during its navigation's load. Only that one is a hop.
-                const redirect = type === WebEngineNavigationRequest.RedirectNavigation && inLoad;
-                if (type === WebEngineNavigationRequest.TypedNavigation
-                        || type === WebEngineNavigationRequest.BackForwardNavigation
-                        || type === WebEngineNavigationRequest.ReloadNavigation) {
-                    // Sofa's own loads, Back and Reload: not the page's doing.
-                    guard.userNavigation();
-                } else {
-                    // Qt 6.12 says whether a press started it; before that, a recent press counts.
-                    const gesture = request.userInitiated === undefined ? -1 : request.userInitiated ? 1 : 0;
-                    const target = request.url.toString();
-                    if (!guard.navigation(target, url.toString(), gesture, redirect)) {
-                        request.reject();
-                        guard.blocked(target);
-                        root.notify(qsTr("Blocked a redirect. To follow it, use Allow once in the menu."));
-                        return;
-                    }
-                }
-                // A redirect keeps what the navigation it belongs to decided.
-                if (redirect) {
-                    return;
-                }
-                countsAsVisit = !quietLoad && type !== WebEngineNavigationRequest.ReloadNavigation;
-                quietLoad = false;
-            }
-
-            onLoadingChanged: loadingInfo => {
-                if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus) {
-                    guard.pageStarted();
-                }
-                inLoad = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
-                // A load the engine starts without asking (an unloaded page coming back) still meets Sofa's mark.
-                if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus && quietLoad) {
-                    countsAsVisit = false;
-                    quietLoad = false;
-                }
-                const t = root.tabs[tabId];
-                if (t && !t.private && countsAsVisit && loadingInfo.status === WebEngineLoadingInfo.LoadSucceededStatus) {
-                    Library.recordVisit(title, loadingInfo.url.toString());
-                }
-            }
-
-            // Private by default: pages get no camera, microphone, location, screen or notifications.
-            onPermissionRequested: permission => permission.deny()
-
-            // What a page asks with a dialog (alert, confirm, prompt, sign in) is asked in Sofa's own dialogs, which
-            // the remote can answer; the engine's own would stay unseen and unreachable. Choosing a file or a colour
-            // is not offered yet.
-            property var dialogTimes: []
-            onJavaScriptDialogRequested: request => root.askPage(view, request)
-            onAuthenticationDialogRequested: request => root.askLogin(view, request)
-            onFileDialogRequested: request => {
-                request.accepted = true;
-                request.dialogReject();
-                if (visible) {
-                    root.notify(qsTr("Choosing a file is not possible in Sofa yet"));
-                }
-            }
-            onColorDialogRequested: request => {
-                request.accepted = true;
-                request.dialogReject();
-            }
-
-            // A window the page opens on a press (a link with target=_blank, window.open on a click) opens in this
-            // tab if the pop-up rules allow it; windows a page opens on its own are dropped. Only the user opens tabs.
-            // A window opened blank gets its address later: a hidden view catches the first one.
-            onNewWindowRequested: request => {
-                if (!guard.windowRequested(request.userInitiated)) {
-                    root.notify(qsTr("Pop-up blocked"));
-                    return;
-                }
-                // What the press was on now, before the page can move things.
-                const link = guard.link();
-                const opener = url.toString();
-                const first = request.requestedUrl.toString();
-                if (first === "" || first === "about:blank") {
-                    root.catchWindow(view, request, opener, link);
-                } else {
-                    openWindow(first, opener, link);
-                }
-            }
-
-            // A link held with OK (or right-clicked): Sofa's link menu instead of the engine's.
-            onContextMenuRequested: request => {
-                request.accepted = true;
-                const link = request.linkUrl.toString();
-                const found = link !== "" && Session.isWebUrl(link);
-                pointer.answered(found);
-                if (found) {
-                    root.askLink(link, request.linkText);
-                }
-            }
-
-            // Leaving the page's full screen gives the window back the mode it had before (F11 may have changed it).
-            onFullScreenRequested: request => {
-                request.accept();
-                if (request.toggleOn) {
-                    if (root.visibility !== Window.FullScreen) {
-                        root.windowedBeforePage = true;
-                    }
-                    root.showFullScreen();
-                } else if (root.windowedBeforePage) {
-                    root.windowedBeforePage = false;
-                    root.showNormal();
-                }
-            }
-
-            // The engine's page process ended (out of memory, a crash): the tab reloads now if in sight, or else
-            // when shown again.
-            onRenderProcessTerminated: (status, code) => {
-                if (status === WebEngineView.NormalTerminationStatus) {
-                    return;
-                }
-                if (visible) {
-                    // A page that stops again and again is left alone after two tries in half a minute.
-                    const now = Date.now();
-                    crashTimes = crashTimes.filter(t => now - t < 30000).concat([now]);
-                    if (crashTimes.length > 2) {
-                        root.notify(qsTr("This page keeps stopping. Open it again from the menu to try once more."));
-                        stopped = true;
-                        crashTimes = [];
-                    } else {
-                        root.notify(qsTr("This page stopped. Reloading it."));
-                        reloadQuietly();
-                    }
-                } else {
-                    stopped = true;
-                }
-            }
-        }
+        PageView {}
     }
 
-    // A window opened blank (window.open("") and an address set later): a hidden view in the opener's profile takes
-    // it, hands its first address to the opener's tab for the pop-up rules, and goes. It never loads anything; a
-    // window that gets no address in 10 seconds (filled by the page's script instead) is dropped.
+    // A window opened blank gets its address later: a hidden view takes it (see WindowCatcher).
     Component {
         id: catcherComponent
 
-        WebEngineView {
-            id: catcher
-
-            property var done: null
-
-            visible: false
-            width: 1
-            height: 1
-            audioMuted: true
-            settings.webRTCPublicInterfacesOnly: true
-            settings.localContentCanAccessFileUrls: false
-            Component.onDestruction: root.catchers = root.catchers.filter(c => c !== catcher)
-            onNavigationRequested: request => {
-                request.reject();
-                if (request.isMainFrame && done) {
-                    const handOver = done;
-                    done = null;
-                    handOver(request.url.toString());
-                    Qt.callLater(catcher.destroy);
-                }
-            }
-            onPermissionRequested: permission => permission.deny()
-            onNewWindowRequested: request => {}
-            // It never shows anything, so nothing is asked either.
-            onJavaScriptDialogRequested: request => {
-                request.accepted = true;
-                request.dialogReject();
-            }
-            onAuthenticationDialogRequested: request => {
-                request.accepted = true;
-                request.dialogReject();
-            }
-            onFileDialogRequested: request => {
-                request.accepted = true;
-                request.dialogReject();
-            }
-            onColorDialogRequested: request => {
-                request.accepted = true;
-                request.dialogReject();
-            }
-
-            Timer {
-                interval: 10000
-                running: true
-                onTriggered: catcher.destroy()
-            }
-        }
+        WindowCatcher {}
     }
 
     function catchWindow(view, request, opener, link) {
-        const catcher = catcherComponent.createObject(pageLayer, { profile: view.profile });
+        const catcher = catcherComponent.createObject(pageLayer, { main: root, profile: view.profile });
         catchers = catchers.concat([catcher]);
         // A tab closed meanwhile is null here.
         catcher.done = target => {
