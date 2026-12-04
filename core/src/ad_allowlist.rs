@@ -75,6 +75,16 @@ impl AdAllowlist {
         self.stored.iter().map(String::as_str)
     }
 
+    /// Every site where ad blocking is off right now, A to Z: the stored ones as private browsing's switches leave
+    /// them, and private browsing's own.
+    #[must_use]
+    pub fn sites_off(&self) -> Vec<String> {
+        let mut off: BTreeSet<&str> =
+            self.stored.iter().filter(|host| self.allows_host(host)).map(String::as_str).collect();
+        off.extend(self.private.iter().filter(|(_, allowed)| **allowed).map(|(host, _)| host.as_str()));
+        off.into_iter().map(str::to_owned).collect()
+    }
+
     fn save(&self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         let mut text = String::from("# Sites where ad blocking is off, one per line. Written by Sofa.\n");
@@ -173,6 +183,20 @@ mod tests {
         assert!(list.allows("https://kept.example/"));
         assert_eq!(list.stored().collect::<Vec<_>>(), ["kept.example"]);
         clean_up(&path);
+        Ok(())
+    }
+
+    #[test]
+    fn the_sites_off_now_count_private_switches_both_ways() -> io::Result<()> {
+        let mut list = AdAllowlist::default();
+        list.set("https://kept.example/", true, false)?;
+        list.set("https://back-on.example/", true, false)?;
+        list.set("https://back-on.example/", false, true)?;
+        list.set("https://private.example/", true, true)?;
+        list.set("https://never.example/", false, true)?;
+        assert_eq!(list.sites_off(), ["kept.example", "private.example"]);
+        list.forget_private();
+        assert_eq!(list.sites_off(), ["back-on.example", "kept.example"]);
         Ok(())
     }
 

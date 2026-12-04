@@ -170,7 +170,7 @@ QObject *Host::newPrivateProfile()
     return profile;
 }
 
-void Host::setUpProfile(QQuickWebEngineProfile *profile) const
+void Host::setUpProfile(QQuickWebEngineProfile *profile)
 {
     profile->setUrlRequestInterceptor(m_interceptor);
     // Cookies only for the site in the address bar: a frame or a request from another site neither sets nor reads
@@ -178,18 +178,43 @@ void Host::setUpProfile(QQuickWebEngineProfile *profile) const
     profile->cookieStore()->setCookieFilter(
         [](const QWebEngineCookieStore::FilterRequest &request) { return !request.thirdParty; });
     presentAsChrome(profile);
+    putPageScript(profile, m_pageScript);
+    m_profiles.append(profile);
+}
 
+void Host::setPageScript(const QString &script)
+{
+    m_pageScript = script;
+    m_profiles.removeAll(nullptr);
+    for (const QPointer<QQuickWebEngineProfile> &profile : std::as_const(m_profiles)) {
+        putPageScript(profile, script);
+    }
+}
+
+void Host::putPageScript(QQuickWebEngineProfile *profile, const QString &source)
+{
+    const QString name = QStringLiteral("sofa-press");
     QWebEngineScript script;
-    script.setName(QStringLiteral("sofa-press"));
-    script.setSourceCode(m_pageScript);
+    script.setName(name);
+    script.setSourceCode(source);
     script.setInjectionPoint(QWebEngineScript::DocumentCreation);
     script.setWorldId(QWebEngineScript::ApplicationWorld);
     script.setRunsOnSubFrames(true);
-    // The profile's script list has no public C++ header, only its QML API, so insert() is called through that. Once
-    // per profile rather than per view in QML: every view and window of the profile then has it, catchers included.
+    // The profile's script list has no public C++ header, only its QML API, so it is called through that. Once per
+    // profile rather than per view in QML: every view and window of the profile then has it, catchers included.
     auto *scripts = profile->property("userScripts").value<QObject *>();
-    if (!scripts || !QMetaObject::invokeMethod(scripts, "insert", Q_ARG(QWebEngineScript, script))) {
-        qWarning("The page script could not be added: the pop-up rules won't know which link was pressed.");
+    QList<QWebEngineScript> old;
+    const bool found = scripts
+        && QMetaObject::invokeMethod(scripts, "find", Q_RETURN_ARG(QList<QWebEngineScript>, old), Q_ARG(QString, name));
+    bool removed = found;
+    for (const QWebEngineScript &each : std::as_const(old)) {
+        bool gone = false;
+        removed = removed
+            && QMetaObject::invokeMethod(scripts, "remove", Q_RETURN_ARG(bool, gone), Q_ARG(QWebEngineScript, each))
+            && gone;
+    }
+    if (!removed || !QMetaObject::invokeMethod(scripts, "insert", Q_ARG(QWebEngineScript, script))) {
+        qWarning("The page script could not be put in place: the pop-up rules won't know which link was pressed.");
     }
 }
 

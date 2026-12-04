@@ -55,7 +55,10 @@ public:
     Q_INVOKABLE void endPrivateProfile(QObject *profile);
     // What every profile gets (the default one here, private ones when made): the request rules, the page script,
     // no third-party cookies, and the user agent of Chrome on Linux with the engine's own version.
-    void setUpProfile(QQuickWebEngineProfile *profile) const;
+    void setUpProfile(QQuickWebEngineProfile *profile);
+    // Puts `script` in place of the page script in every profile (where ad blocking is on changed). Documents
+    // already open keep the one they started with.
+    Q_INVOKABLE void setPageScript(const QString &script);
 
     // A real mouse event at (x, y) in `item`: 0 move, 1 left press, 2 left release, 3 right click.
     Q_INVOKABLE void mouse(QQuickItem *item, int kind, qreal x, qreal y);
@@ -95,11 +98,15 @@ private:
     bool isPress(QEvent *event) const;
     // The remote's keys go to the pointer: asked for, and no pop-up of the engine is up.
     bool remoteActive() const { return m_remoteKeys && m_popups.isEmpty(); }
+    // Puts `source` in `profile` as its page script, in place of the one it had.
+    static void putPageScript(QQuickWebEngineProfile *profile, const QString &source);
     void noticeRealPointer(QEvent *event);
     void trackPopup(QWindow *window, bool shown);
 
     QWebEngineUrlRequestInterceptor *m_interceptor;
     QString m_pageScript;
+    // Every profile set up, for setPageScript().
+    QList<QPointer<QQuickWebEngineProfile>> m_profiles;
     bool m_remoteKeys = false;
     bool m_typing = false;
     bool m_windowShown = true;

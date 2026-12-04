@@ -83,13 +83,15 @@ fn run(options: &Options) -> ExitCode {
         _ => {
             paths::make_own_folders_private();
             let start_url = options.start.as_deref().map(start_address).unwrap_or_default();
+            // Before the profile exists: its page script says where ad blocking is on.
+            read_ad_choices();
             let first = shell::ffi::prepare_engine(
                 engine_ref.as_mut(),
                 &QString::from(PROFILE_NAME),
                 shell::RequestPolicy::new(request_policy()),
                 &QString::from(start_url.as_str()),
                 !options.windowed,
-                &QString::from(press_tag().script().as_str()),
+                &QString::from(page_script().as_str()),
             );
             if !first {
                 // The Sofa already running opens it.
@@ -144,15 +146,25 @@ pub fn press_tag() -> &'static PressTag {
     TAG.get_or_init(PressTag::random)
 }
 
-/// Switches the ad blocker as Settings say, reads the sites where it is switched off, and compiles its lists on a
-/// worker thread, so the window doesn't wait. The first pages' requests wait for the lists instead (that tenth of a
-/// second), so they load without their ads.
-fn start_ad_blocker() {
+/// The press script every frame runs, for the ad blocker as it stands now (where trap links are taken off pages).
+pub fn page_script() -> String {
+    let ads = ad_blocker();
+    press_tag().script(ads.is_enabled(), &ads.sites_off())
+}
+
+/// Switches the ad blocker as Settings say and reads the sites where it is switched off.
+fn read_ad_choices() {
     let config = paths::config_dir();
     let settings = KeyFile::load(config.as_ref().map(|d| d.join("settings.conf")), SETTINGS);
     let ads = ad_blocker();
     ads.set_enabled(settings.get("adblock") == "true");
     ads.set_allowlist(AdAllowlist::load(config.map(|d| d.join(AD_ALLOWLIST_FILE))));
+}
+
+/// Compiles the ad blocker's lists on a worker thread, so the window doesn't wait. The first pages' requests wait for
+/// the lists instead (that tenth of a second), so they load without their ads.
+fn start_ad_blocker() {
+    let ads = ad_blocker();
     let compiling = Arc::clone(ads);
     let spawned = std::thread::Builder::new().name("sofa-filters".to_owned()).spawn(move || compiling.load_bundled());
     match spawned {

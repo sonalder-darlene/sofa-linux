@@ -139,7 +139,14 @@ WebEngineView {
     }
 
     // The pop-up and redirect rules of this tab: what the user pressed explains where the page may go.
-    property PopupGuard guard: PopupGuard {}
+    property PopupGuard guard: PopupGuard {
+        // A link laid over the page to open an ad on the first press is gone; the next press reaches the page.
+        onTrapRemoved: {
+            if (view.visible) {
+                view.main.notify(qsTr("Blocked a pop-up. To open it, use Allow once in the menu."));
+            }
+        }
+    }
     // Between a load's start and its end (the engine's own "loading" turns on earlier, for any navigation).
     property bool inLoad: false
 

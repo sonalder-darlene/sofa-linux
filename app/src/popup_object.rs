@@ -18,9 +18,14 @@ pub mod qobject {
         /// A press reached the page (the host's `pressed`).
         #[qinvokable]
         fn press(self: Pin<&mut Self>);
-        /// A console message from the page: true when it was the press script saying what a press landed on.
+        /// A console message from the page: true when it was the press script saying what a press landed on, or
+        /// that it took a trap link off the page (then `trapRemoved` follows).
         #[qinvokable]
         fn report(self: Pin<&mut Self>, message: &QString) -> bool;
+        /// The press script took a trap link off the page; "Allow once" offers its address.
+        #[qsignal]
+        #[cxx_name = "trapRemoved"]
+        fn trap_removed(self: Pin<&mut Self>);
         /// The link under the latest press, or "".
         #[qinvokable]
         fn link(&self) -> QString;
@@ -64,7 +69,7 @@ use std::time::Instant;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use sofa_core::popups::{Navigation, PopupGuard, Verdict, Window};
+use sofa_core::popups::{Navigation, PopupGuard, Report, Verdict, Window};
 
 /// State behind [`qobject::PopupGuard`].
 #[derive(Debug)]
@@ -106,12 +111,24 @@ impl qobject::PopupGuard {
         this.guard.press(now);
     }
 
-    fn report(self: Pin<&mut Self>, message: &QString) -> bool {
+    fn report(mut self: Pin<&mut Self>, message: &QString) -> bool {
         let message = String::from(message);
-        let Some(link) = crate::press_tag().read(&message) else { return false };
-        debug(format_args!("press on link={link:?}"));
-        self.rust_mut().guard.pressed_link(link);
-        true
+        match crate::press_tag().read(&message) {
+            None => false,
+            Some(Report::Press(link)) => {
+                debug(format_args!("press on link={link:?}"));
+                self.rust_mut().guard.pressed_link(link);
+                true
+            }
+            Some(Report::Trap(href)) => {
+                debug(format_args!("trap link removed: {href}"));
+                let mut this = self.as_mut().rust_mut();
+                let now = this.now();
+                this.guard.trap_removed(href, now);
+                self.trap_removed();
+                true
+            }
+        }
     }
 
     fn link(&self) -> QString {

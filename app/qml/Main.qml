@@ -105,6 +105,15 @@ T.ApplicationWindow {
         value: pointer.driving && pageLayer.visible && root.pointerOn
     }
 
+    // Where ad blocking is on changed: the page script that takes trap links off pages learns it, for the pages
+    // loaded from now on (a site's switch reloads its page).
+    Connections {
+        target: Session
+        function onAdBlockChanged() {
+            root.host.setPageScript(Session.pageScript());
+        }
+    }
+
     Connections {
         target: root.host
         // A press that may reach the page in front: its tab's pop-up rules count it.

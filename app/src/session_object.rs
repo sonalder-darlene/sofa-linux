@@ -34,11 +34,20 @@ pub mod qobject {
         /// ends when `in_private`. False for a page without a site.
         #[qinvokable]
         #[cxx_name = "setAdBlockOffHere"]
-        fn set_ad_block_off_here(&self, url: &QString, off: bool, in_private: bool) -> bool;
+        fn set_ad_block_off_here(self: Pin<&mut Self>, url: &QString, off: bool, in_private: bool) -> bool;
         /// Private browsing began or ended: the choices made in it are forgotten.
         #[qinvokable]
         #[cxx_name = "forgetPrivateChoices"]
-        fn forget_private_choices(&self);
+        fn forget_private_choices(self: Pin<&mut Self>);
+        /// Where ad blocking is on changed (the Settings switch, a site's switch, private browsing's end): pages
+        /// need a new `pageScript`.
+        #[qsignal]
+        #[cxx_name = "adBlockChanged"]
+        fn ad_block_changed(self: Pin<&mut Self>);
+        /// The script every frame of every page runs (Host's page script), for where ad blocking is on now.
+        #[qinvokable]
+        #[cxx_name = "pageScript"]
+        fn page_script(&self) -> QString;
         /// `[{id, name, paid}]`, A to Z.
         #[qinvokable]
         fn engines(&self) -> QString;
@@ -192,17 +201,21 @@ impl qobject::Session {
         QString::from(self.settings.get(&String::from(key)))
     }
 
-    fn set_value(self: Pin<&mut Self>, key: &QString, value: &QString) -> bool {
+    fn set_value(mut self: Pin<&mut Self>, key: &QString, value: &QString) -> bool {
         let key = String::from(key);
         let value = String::from(value);
-        let mut this = self.rust_mut();
+        let mut this = self.as_mut().rust_mut();
         let taken = report(this.settings.set(&key, &value));
-        // "Where I left off" forgets its page when another choice is made.
-        if taken && key == "adblock" {
+        let ad_block = taken && key == "adblock";
+        if ad_block {
             crate::ad_blocker().set_enabled(this.settings.get("adblock") == "true");
         }
+        // "Where I left off" forgets its page when another choice is made.
         if taken && key == "open_at_start" && Choice::from_id(&value) != Choice::LastPage {
             report(this.session.set("last_page", ""));
+        }
+        if ad_block {
+            self.ad_block_changed();
         }
         taken
     }
@@ -211,15 +224,24 @@ impl qobject::Session {
         crate::ad_blocker().allows_site(&String::from(url))
     }
 
-    fn set_ad_block_off_here(&self, url: &QString, off: bool, in_private: bool) -> bool {
-        crate::ad_blocker().allow_site(&String::from(url), off, in_private).unwrap_or_else(|e| {
+    fn set_ad_block_off_here(self: Pin<&mut Self>, url: &QString, off: bool, in_private: bool) -> bool {
+        let changed = crate::ad_blocker().allow_site(&String::from(url), off, in_private).unwrap_or_else(|e| {
             eprintln!("sofa-tv-browser: the sites without ad blocking could not be written: {e}");
             true
-        })
+        });
+        if changed {
+            self.ad_block_changed();
+        }
+        changed
     }
 
-    fn forget_private_choices(&self) {
+    fn forget_private_choices(self: Pin<&mut Self>) {
         crate::ad_blocker().forget_private();
+        self.ad_block_changed();
+    }
+
+    fn page_script(&self) -> QString {
+        QString::from(crate::page_script().as_str())
     }
 
     fn engines(&self) -> QString {

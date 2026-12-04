@@ -126,6 +126,13 @@ impl AdBlocker {
         self.allowlist().stored().map(str::to_owned).collect()
     }
 
+    /// Every site where ad blocking is switched off right now, private browsing's switches included (for the press
+    /// script's trap links, [`crate::popups::PressTag::script`]).
+    #[must_use]
+    pub fn sites_off(&self) -> Vec<String> {
+        self.allowlist().sites_off()
+    }
+
     // A panic elsewhere while the lock was held can't leave the list half changed (each change is one insert or
     // remove), so a poisoned lock is used as it is.
     fn allowlist(&self) -> RwLockReadGuard<'_, AdAllowlist> {
