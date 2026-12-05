@@ -1,7 +1,9 @@
 //! Which requests a page may make.
 //!
 //! Every request the web engine is about to send comes through [`RequestPolicy::should_block`]: first a plain list
-//! of hosts (a development aid), then the ad blocker ([`crate::ads`]). Site filters build on this same seam.
+//! of hosts (a development aid), then the ad blocker ([`crate::ads`]). What Sofa fetches itself, for no page
+//! (a filter list, a file to import), comes through [`RequestPolicy::blocks_fetch`]. Site filters build on this same
+//! seam.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -115,6 +117,16 @@ impl RequestPolicy {
         self.blocks_host(request.url) || self.ads.as_ref().is_some_and(|ads| ads.blocks(request))
     }
 
+    /// Whether Sofa itself must not fetch `url`, a file asked for no page ([`crate::fetch`]). The engine asks this
+    /// for the address of such a fetch and again for every address it is sent on to, before that one is contacted.
+    ///
+    /// The ad lists are not asked: they judge the parts of pages, and a list that named the address it is updated
+    /// from could never be updated again.
+    #[must_use]
+    pub fn blocks_fetch(&self, url: &str) -> bool {
+        self.blocks_host(url)
+    }
+
     fn blocks_host(&self, url: &str) -> bool {
         if self.blocked_hosts.is_empty() {
             return false;
@@ -184,6 +196,18 @@ mod tests {
         assert!(!policy.should_block(&script("https://news.example/a.js")));
         ads.set_enabled(false);
         assert!(!policy.should_block(&script("https://ads.example/a.js")));
+    }
+
+    #[test]
+    fn what_sofa_fetches_itself_is_held_to_the_host_rules_not_the_ad_lists() {
+        let ads = Arc::new(AdBlocker::new(true));
+        ads.load(["ads.example\n"]);
+        let policy = RequestPolicy::with_blocked_hosts(["blocked.example"]).with_ad_blocker(Arc::clone(&ads));
+        assert!(policy.blocks_fetch("https://blocked.example/list.txt"));
+        assert!(policy.blocks_fetch("https://cdn.blocked.example/list.txt"));
+        assert!(!policy.blocks_fetch("https://lists.example/list.txt"));
+        // A list can be fetched from a host the ad lists name.
+        assert!(!policy.blocks_fetch("https://ads.example/list.txt"));
     }
 
     #[test]

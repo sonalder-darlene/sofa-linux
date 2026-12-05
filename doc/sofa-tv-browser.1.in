@@ -42,6 +42,11 @@ engine's security fixes reach, the display platform, whether the engine's sandbo
 formats and DRM the engine plays.
 Useful in a bug report.
 .TP
+.B \-\-fetch \fIURL\fR
+Fetch the file at
+.I URL
+the way Sofa fetches its own files (filter lists, a bookmarks file at a web address), say what came back, and exit.
+.TP
 .BR \-h ", " \-\-help
 Print a summary of the options and exit.
 .TP

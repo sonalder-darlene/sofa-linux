@@ -5,6 +5,7 @@ mod backdrop_object;
 mod browsing_data;
 mod core_object;
 mod dns_object;
+mod fetch;
 mod install;
 mod library_object;
 mod lock_object;
@@ -25,6 +26,7 @@ use sofa_core::ad_allowlist::AdAllowlist;
 use sofa_core::address::{self, SearchEngine};
 use sofa_core::ads::AdBlocker;
 use sofa_core::engine_age;
+use sofa_core::fetch::FetchRequest;
 use sofa_core::popups::PressTag;
 use sofa_core::requests;
 use sofa_core::settings::{KeyFile, SETTINGS};
@@ -58,7 +60,7 @@ fn main() -> ExitCode {
             println!("{}", options::version_line());
             ExitCode::SUCCESS
         }
-        Mode::Browse | Mode::Check => run(&options),
+        Mode::Browse | Mode::Check | Mode::Fetch => run(&options),
     }
 }
 
@@ -77,6 +79,10 @@ fn run(options: &Options) -> ExitCode {
     app_ref.as_mut().set_application_display_name(&QString::from("Sofa"));
     // Lets the compositor match the window to its .desktop file (icon, name, Bigscreen's task list).
     QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
+
+    if options.mode == Mode::Fetch {
+        return fetch_and_report(options.start.as_deref().unwrap_or_default(), app_ref);
+    }
 
     let mut engine = QQmlApplicationEngine::new();
     let Some(mut engine_ref) = engine.as_mut() else {
@@ -101,7 +107,7 @@ fn run(options: &Options) -> ExitCode {
             let first = shell::ffi::prepare_engine(
                 engine_ref.as_mut(),
                 &QString::from(PROFILE_NAME),
-                shell::RequestPolicy::new(request_policy()),
+                shell::RequestPolicy::new(request_policy().clone()),
                 &QString::from(start_url.as_str()),
                 !options.windowed,
                 &QString::from(page_script().as_str()),
@@ -150,11 +156,45 @@ fn chosen_engine() -> &'static SearchEngine {
     address::engine(settings.get("search_engine")).unwrap_or(&SearchEngine::DUCKDUCKGO)
 }
 
-/// The request rules: the ad blocker, and `SOFA_BLOCK_HOSTS`, a comma-separated host list for development, to see
-/// the interceptor block whole hosts (pages included). Site filters come later through the same policy.
-fn request_policy() -> requests::RequestPolicy {
-    let hosts = std::env::var("SOFA_BLOCK_HOSTS").unwrap_or_default();
-    requests::RequestPolicy::with_blocked_hosts(hosts.split(',')).with_ad_blocker(Arc::clone(ad_blocker()))
+/// The request rules, for what pages ask for and for what Sofa fetches itself: the ad blocker, and
+/// `SOFA_BLOCK_HOSTS`, a comma-separated host list for development, to see whole hosts blocked (pages included).
+/// Site filters come later through the same policy.
+pub fn request_policy() -> &'static requests::RequestPolicy {
+    static POLICY: OnceLock<requests::RequestPolicy> = OnceLock::new();
+    POLICY.get_or_init(|| {
+        let hosts = std::env::var("SOFA_BLOCK_HOSTS").unwrap_or_default();
+        requests::RequestPolicy::with_blocked_hosts(hosts.split(',')).with_ad_blocker(Arc::clone(ad_blocker()))
+    })
+}
+
+/// The largest file `--fetch` takes.
+const FETCH_CHECK_MAX_BYTES: u64 = 30 << 20;
+
+/// `--fetch`: fetches one file the way Sofa fetches its own (through the web engine and the request rules), says
+/// what came back and ends. A check for whoever sets Sofa up behind a proxy or a filtering resolver.
+fn fetch_and_report(address: &str, app: std::pin::Pin<&mut QGuiApplication>) -> ExitCode {
+    let request = match FetchRequest::new(address, FETCH_CHECK_MAX_BYTES, fetch::plain_http_allowed()) {
+        Ok(request) => request,
+        Err(error) => {
+            println!("Not fetched: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    paths::make_own_folders_private();
+    fetch::fetch(request, |outcome| match outcome {
+        Ok(file) => {
+            let size = std::fs::metadata(file.path()).map_or(0, |m| m.len());
+            let kind = if file.kind.is_empty() { "no type given" } else { file.kind.as_str() };
+            println!("Fetched {size} bytes ({kind}) from {}", file.address);
+            fetch::ffi::end_app(0);
+        }
+        Err(error) => {
+            println!("Not fetched: {error}");
+            fetch::ffi::end_app(1);
+        }
+    });
+    let code = app.exec();
+    u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
 /// The ad blocker every profile's requests go through (Settings → Block ads and trackers).

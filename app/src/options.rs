@@ -14,6 +14,8 @@ ADDRESS to the Sofa already running, which opens it in a new tab.
 Options:
       --windowed   start in a window instead of full screen
       --check      print what this build can play (codecs, DRM) and exit
+      --fetch URL  fetch the file at URL the way Sofa fetches its own files (filter
+                   lists and the like), say what came back, and exit
   -h, --help       print this help and exit
   -V, --version    print the version and exit
 
@@ -39,6 +41,8 @@ pub enum Mode {
     Browse,
     /// `--check`: report and exit.
     Check,
+    /// `--fetch URL`: fetch one file (the address is in `start`), report and exit.
+    Fetch,
     /// `--help`.
     Help,
     /// `--version`.
@@ -74,6 +78,7 @@ impl Options {
                     "--" => only_addresses = true,
                     "--windowed" => options.windowed = true,
                     "--check" => options.mode = Mode::Check,
+                    "--fetch" => options.mode = Mode::Fetch,
                     "-V" | "--version" => options.mode = Mode::Version,
                     "-h" | "--help" => options.mode = Mode::Help,
                     _ => return Err(format!("unknown option '{arg}'")),
@@ -83,6 +88,9 @@ impl Options {
             } else {
                 options.start = Some(arg);
             }
+        }
+        if options.mode == Mode::Fetch && options.start.is_none() {
+            return Err("--fetch needs the address of a file".to_owned());
         }
         Ok(options)
     }
@@ -114,6 +122,14 @@ mod tests {
     fn a_dash_address_needs_the_separator() {
         assert!(parse(&["-x"]).is_err());
         assert_eq!(parse(&["--", "-x"]).map(|o| o.start), Ok(Some("-x".to_owned())));
+    }
+
+    #[test]
+    fn fetch_takes_one_address() {
+        let options = parse(&["--fetch", "https://example.com/list.txt"]).expect("valid arguments");
+        assert_eq!(options.mode, Mode::Fetch);
+        assert_eq!(options.start.as_deref(), Some("https://example.com/list.txt"));
+        assert!(parse(&["--fetch"]).is_err());
     }
 
     #[test]

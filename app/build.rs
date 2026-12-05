@@ -61,6 +61,7 @@ fn main() {
             "src/dns_object.rs",
             "src/other_apps_object.rs",
             "src/page_rules_object.rs",
+            "src/fetch.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")
@@ -73,6 +74,7 @@ fn main() {
         .cpp_file("cpp/sofa/page_rules.cpp")
         .cpp_file("cpp/sofa/picture.cpp")
         .cpp_file("cpp/sofa/pinhash.cpp")
+        .cpp_file("cpp/sofa/fetcher.cpp")
         .qt_module("Quick")
         .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")

@@ -9,7 +9,7 @@ _sofa_tv_browser() {
         [[ $word == -- ]] && return
     done
     if [[ $cur == -* ]]; then
-        mapfile -t COMPREPLY < <(compgen -W "--windowed --check --help --version -h -V" -- "$cur")
+        mapfile -t COMPREPLY < <(compgen -W "--windowed --check --fetch --help --version -h -V" -- "$cur")
     else
         # A page kept on this computer; anything else is an address or words to search for.
         mapfile -t COMPREPLY < <(compgen -f -X '!*.@(htm|html|xhtml|HTM|HTML)' -- "$cur")

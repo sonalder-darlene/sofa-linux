@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "sofa/host.h"
+#include "sofa/identity.h"
 
 #include "sofa/page_rules.h"
 
@@ -49,27 +50,6 @@ bool isRemoteKey(int key)
     default:
         return false;
     }
-}
-
-// Sites see Chrome on Linux with the engine's real major version, in Chrome's reduced format (the same string on
-// every computer), without the "QtWebEngine/…" token some sites refuse. The client hints say the same: their brands
-// leave out "QtWebEngine" too.
-void presentAsChrome(QQuickWebEngineProfile *profile)
-{
-    const QString major = QString::fromLatin1(qWebEngineChromiumVersion()).section(QLatin1Char('.'), 0, 0);
-    const QString full = major + QStringLiteral(".0.0.0");
-    profile->setHttpUserAgent(
-        QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%1 Safari/537.36")
-            .arg(full));
-    QWebEngineClientHints *hints = profile->clientHints();
-    hints->setPlatform(QStringLiteral("Linux"));
-    hints->setIsMobile(false);
-    hints->setModel(QString());
-    hints->setFullVersion(full);
-    hints->setFullVersionList(QVariantMap{
-        {QStringLiteral("Chromium"), full},
-        {QStringLiteral("Not_A Brand"), QStringLiteral("24.0.0.0")},
-    });
 }
 
 QString objectPath(const QString &appId)
