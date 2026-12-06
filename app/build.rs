@@ -34,6 +34,7 @@ fn main() {
         "qml/BrowseMenu.qml",
         "qml/ChoiceDialog.qml",
         "qml/FilterListWatch.qml",
+        "qml/FindBar.qml",
         "qml/FilterListsScreen.qml",
         "qml/HistoryScreen.qml",
         "qml/KeyboardShortcuts.qml",

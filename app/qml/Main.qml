@@ -103,6 +103,7 @@ T.ApplicationWindow {
         property: "remoteKeys"
         value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
                && (root.currentView.isFullScreen || root.pointerOn)
+               && !findBar.activeFocus
     }
 
     // The media keys are Sofa's while a page is in front: its video controls answer them.
@@ -589,6 +590,11 @@ T.ApplicationWindow {
     // Back on a page: leave a text field (the on-screen keyboard goes with it), then full screen, then scroll mode,
     // then the page before this one when Settings say Back returns to it, else Sofa's menu.
     function pageBack() {
+        // Find in page first: its marks go with it.
+        if (findBar.showing) {
+            findBar.close();
+            return;
+        }
         const editing = currentView && (host.typing || host.editing());
         if (!editing) {
             fieldStuck = false;
@@ -652,6 +658,7 @@ T.ApplicationWindow {
         fieldStuck = false;
         if (screen !== "page") {
             leaveFullScreen(currentView);
+            findBar.close();
         }
         // Browsing is back in sight: Settings and History ask for the parental PIN again.
         if (screen === "page" || screen === "start") {
@@ -717,6 +724,7 @@ T.ApplicationWindow {
         case "back": if (view && view.canGoBack) { view.goBack(); closeMenu(); } break;
         case "forward": if (view && view.canGoForward) { view.goForward(); closeMenu(); } break;
         case "reload": if (view) { view.loading ? view.stop() : view.reload(); closeMenu(); } break;
+        case "find": closeMenu(); findBar.open(); break;
         case "address":
             openScreen("search");
             searchScreen.start(currentUrl);
@@ -1064,6 +1072,13 @@ T.ApplicationWindow {
             }
         }
 
+
+        FindBar {
+            id: findBar
+            z: 11
+            view: root.currentView
+            onClosed: if (root.screen === "page" && !root.menuShown && root.currentView) root.currentView.forceActiveFocus()
+        }
 
         // Sofa's controls over a page in full screen.
         VideoLayer {

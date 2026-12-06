@@ -326,6 +326,7 @@ FocusScope {
                     icon.name: menu.loading ? "process-stop" : "view-refresh"
                     text: menu.loading ? qsTr("Stop") : qsTr("Reload")
                 }
+                MenuButton { objectName: "find"; icon.name: "edit-find"; text: qsTr("Find in page"); available: menu.webPage }
                 MenuButton {
                     objectName: "bookmark"
                     slotLabel: qsTr("Bookmark")
