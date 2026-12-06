@@ -149,6 +149,16 @@ WebEngineView {
     }
     // Between a load's start and its end (the engine's own "loading" turns on earlier, for any navigation).
     property bool inLoad: false
+    // The last load failed because the page's name could not be looked up.
+    property bool nameFailed: false
+    Connections {
+        target: Dns
+        function onSystemTookOver() {
+            if (view.nameFailed && view.visible) {
+                view.reload();
+            }
+        }
+    }
 
     // Opens a window's first address in this tab, unless the pop-up rules block it. Only web pages open.
     function openWindow(target, opener, link) {
@@ -172,6 +182,8 @@ WebEngineView {
         if (!request.isMainFrame) {
             return;
         }
+        // A page on the home network is looked up by this computer's DNS: no DNS service outside knows its name.
+        Dns.opening(request.url.toString());
         const type = request.navigationType;
         // The engine calls a meta refresh and location.replace() redirects too; those come once the page has
         // loaded, while a server's redirect comes during its navigation's load. Only that one is a hop.
@@ -203,6 +215,15 @@ WebEngineView {
     onLoadingChanged: loadingInfo => {
         if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus) {
             guard.pageStarted();
+            // Now and then, a check that the DNS services chosen in Settings still answer.
+            Dns.pageStarted();
+        }
+        // A name that could not be looked up: perhaps the chosen DNS services are gone. If they are, this
+        // computer's DNS takes over (unless Settings says never) and the page is asked for once more.
+        nameFailed = loadingInfo.status === WebEngineLoadingInfo.LoadFailedStatus
+                     && loadingInfo.errorDomain === WebEngineLoadingInfo.DnsErrorDomain;
+        if (nameFailed) {
+            Dns.lookupFailed();
         }
         inLoad = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
         // A load the engine starts without asking (an unloaded page coming back) still meets Sofa's mark.

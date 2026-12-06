@@ -31,6 +31,8 @@ T.ApplicationWindow {
 
     required property WebEngineProfile profile
     required property QtObject host
+    // Sends Custom DNS's own questions (DnsScreen).
+    required property QtObject doh
     required property string startUrl
     required property bool startFullScreen
     // Whether the window was a window (not full screen) when a page last asked for full screen.
@@ -40,6 +42,8 @@ T.ApplicationWindow {
     property string screen: "start"
     // Where Back goes from a screen: the screens it was opened from.
     property var screenTrail: []
+    // The Settings row to focus when Back returns to Settings from one of its pages.
+    property string screenFocus: ""
     property bool menuShown: false
     property bool pointerOn: true
 
@@ -443,6 +447,8 @@ T.ApplicationWindow {
     }
 
     function screenBack() {
+        // Settings takes the focus back on the row of the page that is left.
+        screenFocus = screen === "dns" ? "dns" : "";
         const previous = screenTrail.pop();
         if (previous === "page") {
             showPage();
@@ -457,7 +463,8 @@ T.ApplicationWindow {
     function focusScreen() {
         if (screen === "bookmarks") bookmarksScreen.load(bookmarksScreen.folderId, -1);
         else if (screen === "history") historyScreen.start();
-        else if (screen === "settings") settingsScreen.start("");
+        else if (screen === "settings") settingsScreen.start(screenFocus);
+        else if (screen === "dns") dnsScreen.start();
         else if (screen === "start") startPage.focusFirst();
     }
 
@@ -1118,6 +1125,21 @@ T.ApplicationWindow {
             root.openScreen("setup");
             setupScreen.start();
         }
+        onOpenDns: {
+            root.openScreen("dns");
+            dnsScreen.start();
+        }
+        onBack: root.screenBack()
+    }
+
+    DnsScreen {
+        id: dnsScreen
+        anchors.fill: parent
+        visible: root.screen === "dns"
+        focus: visible
+        client: root.doh
+        windowShown: root.host.windowShown
+        onNotice: text => root.notify(text)
         onBack: root.screenBack()
     }
 

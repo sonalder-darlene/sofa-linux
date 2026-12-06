@@ -1,6 +1,7 @@
 //! Sofa for Linux: a TV web browser for KDE Plasma Bigscreen, driven by a remote.
 
 mod core_object;
+mod dns_object;
 mod install;
 mod library_object;
 mod options;
@@ -103,6 +104,8 @@ fn run(options: &Options) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             start_ad_blocker();
+            // Before the first page loads: the chosen DNS services look its name up.
+            dns_object::apply_saved();
             MAIN_QML
         }
     };

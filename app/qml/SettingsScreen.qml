@@ -20,6 +20,7 @@ BigscreenUI.ScrollablePage {
     property int revision: 0
 
     signal chooseEngine()
+    signal openDns()
     signal back()
 
     title: qsTr("Settings")
@@ -32,7 +33,8 @@ BigscreenUI.ScrollablePage {
     // focus.
     function start(focusKey) {
         revision++;
-        const rows = { engine: engineRow, open: openRow, adblock: adBlockRow, history: historyRow, about: aboutRow };
+        const rows = { engine: engineRow, open: openRow, adblock: adBlockRow, dns: dnsRow, history: historyRow,
+                       about: aboutRow };
         (rows[focusKey] || engineRow).forceActiveFocus();
         scrollToTop();
     }
@@ -50,6 +52,12 @@ BigscreenUI.ScrollablePage {
              : open === "last" ? qsTr("Where I left off") : qsTr("Start page");
     }
     readonly property bool adBlock: (revision, Session.value("adblock") === "true")
+    // The main DNS service chosen, by its short name.
+    readonly property string dnsName: {
+        revision;
+        const main = Session.value("dns_main");
+        return main === "" ? qsTr("System DNS") : JSON.parse(Dns.describe(main)).name;
+    }
 
     // Settings → Keep history for: the stored value (days, -1 always, 0 never) and its name.
     readonly property var historyChoices: [
@@ -153,6 +161,14 @@ BigscreenUI.ScrollablePage {
                 Session.setValue("adblock", checked ? "true" : "false");
                 screen.revision++;
             }
+        }
+        BigscreenUI.ButtonDelegate {
+            id: dnsRow
+            Layout.fillWidth: true
+            icon.name: "network-server"
+            text: qsTr("DNS")
+            description: screen.dnsName
+            onClicked: screen.openDns()
         }
         BigscreenUI.ButtonDelegate {
             id: historyRow

@@ -17,6 +17,7 @@ fn main() {
     let qml = [
         "qml/Main.qml",
         "qml/Check.qml",
+        "qml/DnsScreen.qml",
         "qml/BookmarksScreen.qml",
         "qml/BrowseMenu.qml",
         "qml/ChoiceDialog.qml",
@@ -42,15 +43,19 @@ fn main() {
             "src/library_object.rs",
             "src/session_object.rs",
             "src/popup_object.rs",
+            "src/dns_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")
         .qrc("resources.qrc")
         .include_dir("cpp")
         .cpp_file("cpp/sofa/shell.cpp")
+        .cpp_file("cpp/sofa/dns.h")
+        .cpp_file("cpp/sofa/dns.cpp")
         .qt_module("Quick")
         .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")
         .qt_module("DBus")
+        .qt_module("Network")
         .build();
 }

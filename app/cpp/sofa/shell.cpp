@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "sofa/shell.h"
+#include "sofa/dns.h"
 #include "sofa/host.h"
 
 #include <QtCore/QVariantMap>
@@ -120,6 +121,8 @@ bool prepareEngine(QQmlApplicationEngine &engine, const QString &storageName, ru
     engine.setInitialProperties(QVariantMap{
         {QStringLiteral("profile"), QVariant::fromValue(profile)},
         {QStringLiteral("host"), QVariant::fromValue(host)},
+        // Sends the DNS questions of Settings' DNS test.
+        {QStringLiteral("doh"), QVariant::fromValue(new DohClient(&engine))},
         {QStringLiteral("startUrl"), startUrl},
         {QStringLiteral("startFullScreen"), fullScreen},
     });

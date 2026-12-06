@@ -27,7 +27,7 @@ set(SOFA_VENDOR_DIR "" CACHE PATH "A folder of vendored crates (cargo vendor) to
 include(GNUInstallDirs)
 
 # Fail here, with package names, rather than deep inside Cargo.
-find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Qml Quick WebEngineQuick Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Network Qml Quick WebEngineQuick Svg)
 # Qt 6.11 is what Plasma Bigscreen and KDE's TV components build on; older web engines also miss a year of fixes.
 set(SOFA_QT_MIN 6.11)
 if(Qt6_VERSION VERSION_LESS SOFA_QT_MIN)

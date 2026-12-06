@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::address;
+use crate::dns;
 use crate::history_days;
 use crate::start::{self, Choice};
 
@@ -21,6 +22,11 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("adblock", "true"),
     // Days, or -1 (always) or 0 (never): crate::history_days.
     ("history_days", "90"),
+    // Custom DNS (crate::dns): the main and the fallback service, each a built-in service's id, a DNS over HTTPS
+    // address typed in, or "" for none; and "never use the system's DNS".
+    ("dns_main", ""),
+    ("dns_fallback", ""),
+    ("dns_strict", "false"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -152,7 +158,9 @@ fn check(key: &str, value: &str) -> Option<String> {
     let v = value.trim();
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
-        "adblock" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        "adblock" | "dns_strict" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
+        "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
         "open_at_start" => Some(Choice::from_id(v).id().to_owned()),
         "start_page" | "last_page" => {
@@ -240,6 +248,16 @@ mod tests {
         assert!(s.set("adblock", "false")?);
         assert!(!s.set("adblock", "maybe")?);
         assert_eq!(s.get("adblock"), "false");
+        assert!(s.set("dns_main", "quad9")?);
+        assert!(s.set("dns_fallback", "https://dns.example/dns-query")?);
+        assert!(!s.set("dns_main", "tls://dns.example")?);
+        assert!(!s.set("dns_fallback", "192.0.2.53")?);
+        assert!(!s.set("dns_main", "no-such-service")?);
+        assert_eq!((s.get("dns_main"), s.get("dns_fallback")), ("quad9", "https://dns.example/dns-query"));
+        assert!(s.set("dns_main", "")?);
+        assert_eq!(s.get("dns_strict"), "false");
+        assert!(s.set("dns_strict", "true")?);
+        assert!(!s.set("dns_strict", "yes")?);
         assert_eq!(history_days::from_stored(s.get("history_days")), history_days::DEFAULT);
         assert_eq!(s.get("history_days"), history_days::DEFAULT.to_string());
         assert!(s.set("history_days", "-1")?);
