@@ -1,6 +1,7 @@
 //! Sofa for Linux: a TV web browser for KDE Plasma Bigscreen, driven by a remote.
 
 mod core_object;
+mod install;
 mod library_object;
 mod options;
 mod paths;
@@ -36,7 +37,7 @@ fn main() -> ExitCode {
     let options = match Options::parse(std::env::args().skip(1)) {
         Ok(options) => options,
         Err(message) => {
-            eprintln!("sofa-tv-browser: {message}\n\n{}", options::USAGE);
+            eprintln!("{}", options::usage_error(&message));
             return ExitCode::from(2);
         }
     };
@@ -46,7 +47,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Mode::Version => {
-            println!("Sofa for Linux {}", env!("CARGO_PKG_VERSION"));
+            println!("{}", options::version_line());
             ExitCode::SUCCESS
         }
         Mode::Browse | Mode::Check => run(&options),
@@ -74,6 +75,10 @@ fn run(options: &Options) -> ExitCode {
         eprintln!("sofa-tv-browser: the QML engine could not start");
         return ExitCode::FAILURE;
     };
+    // KDE's TV components, when Sofa was installed with its own copy of them: a folder only Sofa looks in.
+    if let Some(dir) = install::private_qml_dir() {
+        engine_ref.as_mut().add_import_path(&QString::from(dir.to_string_lossy().as_ref()));
+    }
 
     let page = match options.mode {
         Mode::Check => {

@@ -26,7 +26,9 @@ Usage: ./sofa.sh COMMAND [OPTIONS]
                              what the build needs
   build [--debug]            Build into build/ (Release unless --debug)
   run [--fresh] [ARGS]       Run the build without installing; --fresh uses a throwaway profile
-  install [--system]         Build if needed, then install to ~/.local (or /usr/local with --system, using sudo)
+  install [--system | --prefix DIR]
+                             Build if needed, then install to ~/.local (or /usr/local with --system, using sudo,
+                             or the folder you name)
   uninstall [--purge]        Remove exactly what install put there; --purge also deletes your Sofa data
   update                     git pull, rebuild and reinstall where it was installed
   flatpak [--lint]           Build the Flatpak from packaging/flatpak and install it for this user
@@ -61,9 +63,9 @@ os_id() {
 deps_packages() {
     case "$1" in
         arch) echo "base-devel cmake ninja rust lld sqlite qt6-base qt6-declarative qt6-webengine qt6-svg qt6-wayland kirigami qqc2-desktop-style git extra-cmake-modules ki18n kcolorscheme kcoreaddons" ;;
-        fedora) echo "cmake ninja-build gcc-c++ cargo rust lld pkgconf-pkg-config sqlite-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebengine-devel qt6-qtsvg-devel qt6-qtwayland kf6-kirigami kf6-qqc2-desktop-style git extra-cmake-modules gettext kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kcoreaddons-devel" ;;
+        fedora) echo "cmake ninja-build gcc-c++ cargo rust lld pkgconf-pkg-config sqlite-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebengine-devel qt6-qtsvg-devel qt6-qtwayland kf6-kirigami kf6-qqc2-desktop-style git extra-cmake-modules gettext kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kcoreaddons-devel" ;;
         debian) echo "build-essential ca-certificates cmake ninja-build cargo rustc lld pkgconf libsqlite3-dev qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-webengine-dev qt6-svg-dev qt6-svg-plugins qt6-wayland qml6-module-org-kde-kirigami qml6-module-qtwebengine qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtquick-dialogs qml6-module-org-kde-desktop git extra-cmake-modules gettext libkirigami-dev libkf6i18n-dev libkf6colorscheme-dev libkf6coreaddons-dev" ;;
-        opensuse) echo "cmake ninja gcc-c++ cargo lld pkgconf sqlite3-devel qt6-base-devel qt6-declarative-devel qt6-webenginequick-devel qt6-webengine-imports qt6-svg-devel qt6-wayland kf6-kirigami-imports kf6-qqc2-desktop-style git kf6-extra-cmake-modules gettext-tools kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kcoreaddons-devel" ;;
+        opensuse) echo "cmake ninja gcc-c++ cargo lld pkgconf sqlite3-devel qt6-base-devel qt6-declarative-devel qt6-webenginequick-devel qt6-webengine-imports qt6-svg-devel qt6-wayland kf6-kirigami-imports kf6-qqc2-desktop-style git kf6-extra-cmake-modules gettext-tools kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kcoreaddons-devel" ;;
         *) return 1 ;;
     esac
 }
@@ -211,7 +213,9 @@ cmd_run() {
     fi
     if $fresh; then
         local tmp; tmp="$(mktemp -d -t sofa-fresh.XXXXXX)"
-        trap 'rm -rf "$tmp"' EXIT
+        [[ -n $tmp && -d $tmp ]] || die "no throwaway folder could be made"
+        # shellcheck disable=SC2064 # the folder's name is fixed now, not read again when the trap runs
+        trap "rm -rf -- '${tmp:?}'" EXIT
         say "Running with a throwaway profile in $tmp"
         XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" "$(built_binary)" "$@"
     else
@@ -228,11 +232,21 @@ refresh_desktop() {
 
 cmd_install() {
     local prefix="$HOME/.local" sudo=()
-    if [[ "${1:-}" == "--system" ]]; then
-        prefix=/usr/local
-        sudo=(sudo)
-        say "Installing into $prefix needs root: this will use sudo."
-    fi
+    case "${1:-}" in
+        --system)
+            prefix=/usr/local
+            sudo=(sudo)
+            say "Installing into $prefix needs root: this will use sudo."
+            ;;
+        --prefix)
+            [[ -n "${2:-}" ]] || die "install --prefix needs a folder"
+            mkdir -p "$2" 2>/dev/null || true
+            prefix="$(cd "$2" 2>/dev/null && pwd)" || die "install --prefix: $2 is not a folder I can make"
+            [[ -w $prefix ]] || { sudo=(sudo); say "Installing into $prefix needs root: this will use sudo."; }
+            ;;
+        "") ;;
+        *) die "install: unknown option '$1'" ;;
+    esac
     if [[ ! -f "$BUILD_DIR/CMakeCache.txt" ]]; then
         cmd_build
     else
@@ -247,6 +261,7 @@ cmd_install() {
         warn "$HOME/.local/bin is not on your PATH; Sofa is in your app menu, or run $prefix/bin/$BINARY"
     fi
     say "Installed. Start Sofa from the app list (Plasma Bigscreen shows it on its home screen) or run $BINARY."
+    echo "    The manual: man $BINARY. To make Sofa the browser links open in: xdg-settings set default-web-browser $APP_ID.desktop"
 }
 
 cmd_uninstall() {
@@ -256,25 +271,34 @@ cmd_uninstall() {
     [[ -f "$manifest" ]] || die "nothing to uninstall: build/install_manifest.txt is missing (was Sofa installed from this tree?)"
     local prefix sudo=()
     prefix="$(cat "$BUILD_DIR/installed-prefix" 2>/dev/null || echo "$HOME/.local")"
-    [[ "$prefix" == "$HOME"/* ]] || { sudo=(sudo); say "Removing files from $prefix needs root: this will use sudo."; }
+    [[ -w $prefix ]] || { sudo=(sudo); say "Removing files from $prefix needs root: this will use sudo."; }
     say "Removing the installed files:"
     # The manifest has no newline after its last line.
     while IFS= read -r file || [[ -n "$file" ]]; do
         [[ -n "$file" ]] || continue
         echo "  $file"
         "${sudo[@]}" rm -f -- "$file"
+        # The folders under the prefix that were Sofa's alone go once they are empty (rmdir takes no folder that
+        # still holds something).
+        local dir="${file%/*}"
+        while [[ $dir == "$prefix"/*/"$BINARY" || $dir == "$prefix"/*/"$BINARY"/* ]]; do
+            "${sudo[@]}" rmdir -- "$dir" 2>/dev/null || break
+            dir="${dir%/*}"
+        done
     done < "$manifest"
     rm -f "$manifest" "$BUILD_DIR/installed-prefix"
     refresh_desktop "$prefix"
     if $purge; then
-        local data="${XDG_DATA_HOME:-$HOME/.local/share}/$APP_ID" cache="${XDG_CACHE_HOME:-$HOME/.cache}/$APP_ID"
-        local config="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_ID"
-        say "--purge deletes your Sofa data too (bookmarks, history, cookies, settings):"
-        echo "  $data"; echo "  $cache"; echo "  $config"
+        # Never a folder above Sofa's own: the app ID and the home folder must both be there.
+        local id="${APP_ID:?}" home="${HOME:?}"
+        local data="${XDG_DATA_HOME:-$home/.local/share}/$id" cache="${XDG_CACHE_HOME:-$home/.cache}/$id"
+        local config="${XDG_CONFIG_HOME:-$home/.config}/$id" state="${XDG_STATE_HOME:-$home/.local/state}/$id"
+        say "--purge deletes your Sofa data too (bookmarks, history, cookies, settings, the open tabs):"
+        echo "  $data"; echo "  $cache"; echo "  $config"; echo "  $state"
         read -r -p "Type 'delete' to confirm: " answer
         if [[ "$answer" == "delete" ]]; then
             read -r -p "Sure? This can't be undone [y/N]: " again
-            [[ "$again" == [yY] ]] && rm -rf -- "$data" "$cache" "$config" && say "Your Sofa data is deleted."
+            [[ "$again" == [yY] ]] && rm -rf -- "$data" "$cache" "$config" "$state" && say "Your Sofa data is deleted."
         else
             say "Kept your data."
         fi
@@ -289,7 +313,11 @@ cmd_update() {
     git -C "$ROOT" pull --ff-only
     if [[ -f "$BUILD_DIR/installed-prefix" ]]; then
         local prefix; prefix="$(cat "$BUILD_DIR/installed-prefix")"
-        if [[ "$prefix" == /usr/local ]]; then cmd_install --system; else cmd_install; fi
+        case "$prefix" in
+            /usr/local) cmd_install --system ;;
+            "$HOME/.local") cmd_install ;;
+            *) cmd_install --prefix "$prefix" ;;
+        esac
     else
         cmd_build
     fi

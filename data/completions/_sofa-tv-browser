@@ -1,0 +1,9 @@
+#compdef sofa-tv-browser
+# SPDX-License-Identifier: GPL-3.0-only
+
+_arguments -S \
+    '--windowed[start in a window instead of full screen]' \
+    '(- :)--check[print what this build can play (codecs, DRM) and exit]' \
+    '(- :)'{-h,--help}'[print the help and exit]' \
+    '(- :)'{-V,--version}'[print the version and exit]' \
+    ':address, or a page on this computer:_files -g "*.(htm|html|xhtml)(-.)"'

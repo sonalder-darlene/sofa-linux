@@ -1,0 +1,147 @@
+.\" SPDX-License-Identifier: GPL-3.0-only
+.\" The options below are compared with the program's --help by tests/command-line.sh.
+.TH SOFA-TV-BROWSER 1 "" "Sofa for Linux @PROJECT_VERSION@" "User Commands"
+.SH NAME
+sofa\-tv\-browser \- browse the web on a TV with a remote
+.SH SYNOPSIS
+.B sofa\-tv\-browser
+.RI [ OPTION "]... [" ADDRESS ]
+.SH DESCRIPTION
+Sofa is a web browser for the TV, made for KDE Plasma Bigscreen and driven from the couch with a TV remote, a game
+pad or a keyboard.
+On Sofa's own screens the arrows move the focus; on a page they move a pointer, and OK clicks.
+Back opens Sofa's menu over a page, with the tabs, bookmarks, history and settings.
+.PP
+.I ADDRESS
+is opened at start, read as if it were typed into Sofa: a web address
+.RB ( example.com ,
+.BR https://example.com/page ),
+a
+.B file:
+URL, or words to search for with the search engine chosen in Sofa.
+Without it Sofa opens what Settings \(-> Open at start says.
+An
+.I ADDRESS
+that starts with a dash goes after
+.BR \-\- .
+.PP
+Only one Sofa runs at a time for a user.
+While it runs, another launch hands its
+.I ADDRESS
+to the Sofa already running, which opens it in a new tab and comes to the front, and the new launch ends with status 0.
+This is what happens when Sofa is the default browser and another program opens a link.
+.SH OPTIONS
+.TP
+.B \-\-windowed
+Start in a window instead of full screen.
+F11 switches between the two while Sofa runs.
+.TP
+.B \-\-check
+Print what this build runs on and can play, then exit: the versions of Sofa, Qt and the web engine and how far the
+engine's security fixes reach, the display platform, whether the engine's sandbox is on, and which video and audio
+formats and DRM the engine plays.
+Useful in a bug report.
+.TP
+.BR \-h ", " \-\-help
+Print a summary of the options and exit.
+.TP
+.BR \-V ", " \-\-version
+Print the version and exit.
+.SH EXIT STATUS
+.TP
+.B 0
+Sofa ran and was closed, the address was handed to the Sofa already running, or the help, the version or the
+.B \-\-check
+report was printed.
+.TP
+.B 1
+Sofa could not start (no display, or its window could not be loaded).
+.TP
+.B 2
+The command line could not be read: an unknown option, or more than one address.
+.SH ENVIRONMENT
+.TP
+.BR XDG_CONFIG_HOME ", " XDG_DATA_HOME ", " XDG_STATE_HOME ", " XDG_CACHE_HOME
+Where Sofa keeps its files (see
+.BR FILES ),
+by the XDG Base Directory rules.
+.TP
+.BR http_proxy ", " https_proxy ", " no_proxy
+The web engine uses the proxy the desktop is set to (Plasma's or GNOME's network settings), or the one these
+variables name when the desktop sets none.
+.TP
+.B QTWEBENGINE_CHROMIUM_FLAGS
+Command-line flags for the web engine, read by Qt WebEngine itself.
+.TP
+.B QT_QPA_PLATFORM
+The display platform, read by Qt:
+.B wayland
+or
+.BR xcb .
+Sofa takes the session's by default.
+.TP
+.B SOFA_BLOCK_HOSTS
+For development: a comma-separated list of hosts whose every request, and those of the hosts under them, Sofa
+refuses.
+.SH FILES
+The app ID in the paths below is
+.BR @SOFA_APP_ID@ .
+Each folder is readable by its user alone.
+.TP
+.I $XDG_CONFIG_HOME/@SOFA_APP_ID@/
+Settings
+.RI ( settings.conf )
+and the choices made per site.
+Default:
+.IR ~/.config .
+.TP
+.I $XDG_DATA_HOME/@SOFA_APP_ID@/
+Bookmarks and history
+.RI ( library.db ),
+and the web engine's profile: cookies and the data sites keep.
+Default:
+.IR ~/.local/share .
+.TP
+.I $XDG_STATE_HOME/@SOFA_APP_ID@/
+The open tabs, so they are there again at the next start
+.RI ( session.conf ).
+Default:
+.IR ~/.local/state .
+.TP
+.I $XDG_CACHE_HOME/@SOFA_APP_ID@/
+The web engine's cache.
+It can be deleted at any time.
+Default:
+.IR ~/.cache .
+.SH NOTES
+Sofa answers on the session bus under the name
+.B @SOFA_APP_ID@
+with the
+.B org.freedesktop.Application
+interface, which is how a second launch reaches it.
+.PP
+Sofa's desktop entry says it opens web pages and
+.B http
+and
+.B https
+links, so the desktop offers it as a browser.
+To make it the one that links open in:
+.PP
+.RS
+.EX
+xdg\-settings set default\-web\-browser @SOFA_APP_ID@.desktop
+.EE
+.RE
+.PP
+The web engine, Qt WebEngine, is the system's, and so are its security fixes and the video formats it plays; Sofa
+carries none of its own.
+Settings \(-> About Sofa and
+.B \-\-check
+show its version.
+.SH BUGS
+Report bugs at
+.UR @SOFA_HOMEPAGE@/issues
+.UE .
+.SH SEE ALSO
+.BR xdg\-settings (1),
+.BR xdg\-open (1)

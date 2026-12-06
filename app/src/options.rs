@@ -1,16 +1,36 @@
 //! Command-line options.
 
-/// What `--help` prints.
-pub const USAGE: &str = "\
-Usage: sofa-tv-browser [OPTIONS] [ADDRESS]
+/// The program's name, as it is installed and as its messages name it.
+pub const PROGRAM: &str = "sofa-tv-browser";
 
-Opens ADDRESS (a web address, or words to search for) or the start screen.
+/// What `--help` prints. The man page and the shell completions list the same options (a test compares them).
+pub const USAGE: &str = "\
+Usage: sofa-tv-browser [OPTION]... [ADDRESS]
+
+Browse the web on a TV with a remote. Opens ADDRESS (a web address, a file: URL, or
+words to search for), or the start page. While Sofa runs, another launch hands its
+ADDRESS to the Sofa already running, which opens it in a new tab.
 
 Options:
-  --windowed   Start in a window instead of full screen
-  --check      Print what this build can play (codecs, DRM) and exit
-  --version    Print the version and exit
-  -h, --help   Print this help and exit";
+      --windowed   start in a window instead of full screen
+      --check      print what this build can play (codecs, DRM) and exit
+  -h, --help       print this help and exit
+  -V, --version    print the version and exit
+
+An ADDRESS that starts with a dash goes after \"--\".";
+
+/// What `--version` prints: the program's name and its version, the form tools that read it expect.
+#[must_use]
+pub fn version_line() -> String {
+    format!("{PROGRAM} {}", env!("CARGO_PKG_VERSION"))
+}
+
+/// What goes to standard error when the command line can't be read: the reason and where the help is, not the
+/// whole help.
+#[must_use]
+pub fn usage_error(reason: &str) -> String {
+    format!("{PROGRAM}: {reason}\nTry '{PROGRAM} --help' for more information.")
+}
 
 /// What the run is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +74,7 @@ impl Options {
                     "--" => only_addresses = true,
                     "--windowed" => options.windowed = true,
                     "--check" => options.mode = Mode::Check,
-                    "--version" => options.mode = Mode::Version,
+                    "-V" | "--version" => options.mode = Mode::Version,
                     "-h" | "--help" => options.mode = Mode::Help,
                     _ => return Err(format!("unknown option '{arg}'")),
                 }
@@ -99,5 +119,29 @@ mod tests {
     #[test]
     fn two_addresses_are_refused() {
         assert!(parse(&["a.com", "b.com"]).is_err());
+    }
+
+    #[test]
+    fn version_has_a_short_and_a_long_form() {
+        assert_eq!(parse(&["-V"]).map(|o| o.mode), Ok(Mode::Version));
+        assert_eq!(parse(&["--version"]).map(|o| o.mode), Ok(Mode::Version));
+        // The name as installed, a space, then a version that starts with a number.
+        let line = version_line();
+        let version = line.strip_prefix("sofa-tv-browser ");
+        assert!(version.is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit())), "{line}");
+    }
+
+    #[test]
+    fn every_option_read_is_in_the_help() {
+        for option in ["--windowed", "--check", "-h", "--help", "-V", "--version"] {
+            assert!(parse(&[option]).is_ok(), "{option} is read");
+            assert!(USAGE.contains(option), "{option} is in the help");
+        }
+    }
+
+    #[test]
+    fn a_usage_error_names_the_program_and_the_help() {
+        let message = usage_error("unknown option '-x'");
+        assert_eq!(message, "sofa-tv-browser: unknown option '-x'\nTry 'sofa-tv-browser --help' for more information.");
     }
 }

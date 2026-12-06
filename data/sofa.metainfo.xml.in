@@ -6,13 +6,24 @@
   <project_license>GPL-3.0-only</project_license>
   <name>Sofa</name>
   <summary>Browse the web on your TV with a remote</summary>
+  <developer id="io.github.sonalder-darlene">
+    <name>sonalder-darlene</name>
+  </developer>
   <description>
     <p>
       Sofa is a web browser for the TV, made for KDE Plasma Bigscreen and driven from the couch with a TV remote,
-      a game pad or a keyboard. It is private by default: pages get no camera, microphone, location or
-      notifications.
+      a game pad or a keyboard. On its own screens the arrows move the focus; on a page they move a pointer.
     </p>
-    <p>This is an early version: it opens addresses and searches, and goes back with the remote.</p>
+    <ul>
+      <li>A start page with your sites, the ones you visit most and your bookmarks</li>
+      <li>Tabs, bookmarks in folders, history and private browsing</li>
+      <li>Ads, trackers, pop-ups and pop-unders blocked from the start</li>
+      <li>Private by default: pages get no camera, microphone, location or notifications</li>
+    </ul>
+    <p>
+      Sofa uses the web engine of your system (Qt WebEngine), which your distribution keeps up to date, and keeps
+      everything on your computer: no account, no servers of its own.
+    </p>
   </description>
   <url type="homepage">@SOFA_HOMEPAGE@</url>
   <url type="bugtracker">@SOFA_HOMEPAGE@/issues</url>
@@ -20,17 +31,30 @@
   <launchable type="desktop-id">@SOFA_APP_ID@.desktop</launchable>
   <provides>
     <binary>@SOFA_BINARY@</binary>
+    <mediatype>text/html</mediatype>
+    <mediatype>application/xhtml+xml</mediatype>
+    <mediatype>x-scheme-handler/http</mediatype>
+    <mediatype>x-scheme-handler/https</mediatype>
   </provides>
   <categories>
     <category>Network</category>
     <category>WebBrowser</category>
   </categories>
+  <keywords>
+    <keyword>browser</keyword>
+    <keyword>tv</keyword>
+    <keyword>remote</keyword>
+    <keyword>bigscreen</keyword>
+  </keywords>
   <supports>
     <control>tv-remote</control>
     <control>gamepad</control>
     <control>keyboard</control>
     <control>pointing</control>
   </supports>
+  <recommends>
+    <internet>always</internet>
+  </recommends>
   <requires>
     <display_length compare="ge">768</display_length>
   </requires>

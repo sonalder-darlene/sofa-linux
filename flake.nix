@@ -37,7 +37,9 @@
 
         src = lib.fileset.toSource {
           root = ./.;
-          fileset = lib.fileset.unions [ ./APP_ID ./Cargo.toml ./Cargo.lock ./CMakeLists.txt ./core ./app ./data ];
+          fileset = lib.fileset.unions [
+            ./APP_ID ./Cargo.toml ./Cargo.lock ./CMakeLists.txt ./core ./app ./data ./doc ./tests
+          ];
         };
         cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
 
@@ -65,6 +67,7 @@
 
         meta = {
           description = "TV web browser for KDE Plasma Bigscreen, driven by a remote";
+          homepage = "https://github.com/sonalder-darlene/sofa-linux";
           license = lib.licenses.gpl3Only;
           mainProgram = "sofa-tv-browser";
           platforms = lib.platforms.linux;
