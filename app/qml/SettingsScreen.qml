@@ -20,11 +20,15 @@ BigscreenUI.ScrollablePage {
     // Bumped to read the settings again.
     property int revision: 0
 
+    // The parental PIN's pad (PinPad), from the window.
+    property var pinPad: null
+
     signal chooseEngine()
     signal openDns()
     // A page of its own is asked for: "menu" (Menu buttons).
     signal pageRequested(string name)
     signal back()
+    signal notify(string text)
 
     title: qsTr("Settings")
     background: BigscreenUI.AmbientBackground {}
@@ -93,6 +97,42 @@ BigscreenUI.ScrollablePage {
             Library.keepHistoryFor(Number(value));
             revision++;
         }, Math.max(0, historyChoices.findIndex(c => c.value === historyDays)));
+    }
+
+    // Parental PIN: what it does and Choose a PIN while none is set; Change and Turn off once one is. Neither asks
+    // for the PIN again: Settings were unlocked to get here.
+    function askPin() {
+        if (!Lock.active) {
+            choice.ask(qsTr("Parental PIN"),
+                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• turns private browsing on\n• deletes History\n• imports bookmarks\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
+                       [{ text: qsTr("Choose a PIN"), value: true }],
+                       () => pinPad.choose(ok => {
+                           pinRow.forceActiveFocus();
+                           if (ok) {
+                               // Settings stay open for the one who has just chosen the PIN.
+                               Lock.open();
+                               screen.notify(qsTr("Parental PIN is on"));
+                           }
+                       }));
+            return;
+        }
+        choice.ask(qsTr("Parental PIN"), "", [
+            { text: qsTr("Change the PIN"), value: "change" },
+            { text: qsTr("Turn the PIN off"), value: "off" }
+        ], value => {
+            if (value === "off") {
+                Lock.turnOff();
+                screen.notify(qsTr("Parental PIN is off"));
+            } else {
+                pinPad.choose(ok => {
+                    pinRow.forceActiveFocus();
+                    if (ok) {
+                        Lock.open();
+                        screen.notify(qsTr("PIN changed"));
+                    }
+                });
+            }
+        });
     }
 
     function about() {
@@ -217,6 +257,17 @@ BigscreenUI.ScrollablePage {
             onToggled: {
                 Session.setValue("adblock", checked ? "true" : "false");
                 screen.revision++;
+            }
+        }
+        SettingsRow {
+            id: pinRow
+            icon.name: "object-locked"
+            text: qsTr("Parental PIN")
+            description: qsTr("Asks for a PIN before Settings open, blocking is turned off, private browsing starts, History is deleted or bookmarks are imported")
+            value: Lock.active ? qsTr("On") : ""
+            onClicked: {
+                screen.lastRow = pinRow;
+                screen.askPin();
             }
         }
         BigscreenUI.ButtonDelegate {

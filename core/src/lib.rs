@@ -21,6 +21,7 @@ pub mod history_days;
 pub mod library;
 pub mod other_apps;
 pub mod page_rules;
+pub mod pin;
 pub mod popups;
 pub mod requests;
 pub mod settings;

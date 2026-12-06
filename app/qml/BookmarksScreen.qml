@@ -16,6 +16,9 @@ import "words.js" as Words
 BigscreenUI.Page {
     id: screen
 
+    // Runs an action once the parental PIN allows it: (title, stay, action).
+    property var guard: (title, stay, action) => action()
+
     property int folderId: 0
     property var folder: ({ id: 0, title: "", path: [], folders: [], bookmarks: [] })
     property var rows: []
@@ -215,7 +218,7 @@ BigscreenUI.Page {
         choice.ask(qsTr("Import or export"), "", [
             { text: qsTr("Import bookmarks"), detail: qsTr("From a bookmarks file another browser saved"), value: "import" },
             { text: qsTr("Export bookmarks"), detail: qsTr("Into your Downloads folder, for another browser or Sofa"), value: "export" }
-        ], value => value === "import" ? askImportSource() : exportNow());
+        ], value => value === "import" ? guard(qsTr("Import bookmarks"), false, askImportSource) : exportNow());
     }
 
     function askImportSource() {

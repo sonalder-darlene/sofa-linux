@@ -128,6 +128,7 @@ T.ApplicationWindow {
         }
         // Back from Bigscreen's home (or wherever the window was hidden): the page in sight takes the keys again.
         function onWindowShownChanged() {
+            root.lockForAbsence(root.host.windowShown);
             if (root.host.windowShown && root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView) {
                 root.currentView.forceActiveFocus();
             }
@@ -362,7 +363,7 @@ T.ApplicationWindow {
         if (privateMode) {
             leavePrivate();
         } else {
-            enterPrivate();
+            withPin(qsTr("Turn private browsing on"), false, enterPrivate);
         }
     }
 
@@ -542,6 +543,10 @@ T.ApplicationWindow {
         if (screen !== "page") {
             leaveFullScreen(currentView);
         }
+        // Browsing is back in sight: Settings and History ask for the parental PIN again.
+        if (screen === "page" || screen === "start") {
+            Lock.close();
+        }
     }
 
     // Back and Forward a page, for a keyboard (Alt+Left, Alt+Right) and a remote's or pad's Forward.
@@ -649,6 +654,16 @@ T.ApplicationWindow {
             return;
         }
         const off = !Session.adBlockOffHere(currentUrl);
+        // Turning it back on never asks.
+        if (off) {
+            withPin(qsTr("Turn ad blocking off for this site"), false, () => setAdBlockHere(false));
+        } else {
+            setAdBlockHere(true);
+        }
+    }
+
+    function setAdBlockHere(on) {
+        const off = !on;
         if (!Session.setAdBlockOffHere(currentUrl, off, privateMode)) {
             return;
         }
@@ -672,9 +687,61 @@ T.ApplicationWindow {
     }
 
     function openSettings() {
-        settingsScreen.openPage = !privateMode && Session.isWebUrl(currentUrl) ? currentUrl : "";
-        openScreen("settings");
-        settingsScreen.start("");
+        withPin(qsTr("Unlock Settings"), true, () => {
+            settingsScreen.openPage = !privateMode && Session.isWebUrl(currentUrl) ? currentUrl : "";
+            openScreen("settings");
+            settingsScreen.start("");
+        });
+    }
+
+    // --- The parental PIN -----------------------------------------------------------------------------------------
+
+    // Runs `action` once the parental PIN is entered, or at once when none is set. With `stay` (Settings, History)
+    // an entered PIN counts for a while, until browsing is back; without it the PIN is asked every time. Leaving
+    // the pad puts the focus back where it was.
+    function withPin(title, stay, action) {
+        if (!Lock.active || (stay && Lock.isOpen())) {
+            action();
+            return;
+        }
+        const focused = root.activeFocusItem;
+        pinPad.hidesBehind = false;
+        pinPad.ask(title, ok => {
+            if (focused) {
+                focused.forceActiveFocus();
+            }
+            if (ok) {
+                if (stay) {
+                    Lock.open();
+                }
+                action();
+            }
+        });
+    }
+
+    readonly property bool inSettings: screen === "settings" || screen === "settingsPage" || screen === "setup"
+                                     || screen === "dns"
+
+    // Sofa left the screen: an unlock ends and a pad in sight goes; back in sight with Settings open, the PIN is
+    // asked before they show, and leaving the pad goes back to browsing.
+    function lockForAbsence(shown) {
+        if (!shown) {
+            Lock.close();
+            pinPad.cancel();
+        } else if (Lock.active && inSettings && !pinPad.visible) {
+            const focused = root.activeFocusItem;
+            pinPad.hidesBehind = true;
+            pinPad.ask(qsTr("Unlock Settings"), ok => {
+                if (ok) {
+                    Lock.open();
+                    if (focused) {
+                        focused.forceActiveFocus();
+                    }
+                } else {
+                    showCurrent();
+                }
+            });
+        }
     }
 
     function notify(text) {
@@ -1128,6 +1195,7 @@ T.ApplicationWindow {
         anchors.fill: parent
         visible: root.screen === "bookmarks"
         focus: visible
+        guard: root.withPin
         onOpenUrl: url => root.openInCurrent(url)
         onBack: root.screenBack()
     }
@@ -1137,6 +1205,7 @@ T.ApplicationWindow {
         anchors.fill: parent
         visible: root.screen === "history"
         focus: visible
+        guard: root.withPin
         onOpenUrl: url => root.openInCurrent(url)
         onBack: root.screenBack()
     }
@@ -1146,6 +1215,8 @@ T.ApplicationWindow {
         anchors.fill: parent
         visible: root.screen === "settings"
         focus: visible
+        pinPad: pinPad
+        onNotify: text => root.notify(text)
         onChooseEngine: {
             root.openScreen("setup");
             setupScreen.start();
@@ -1239,6 +1310,12 @@ T.ApplicationWindow {
     TextDialog {
         id: tileDialog
         onClosed: if (root.screen === "start" && !tileMenu.visible) startPage.focusFirst()
+    }
+
+    // The parental PIN, asked over everything.
+    PinPad {
+        id: pinPad
+        anchors.fill: parent
     }
 
     // Short notices ("Bookmarked", "Pop-up blocked"), over everything but the dialogs.

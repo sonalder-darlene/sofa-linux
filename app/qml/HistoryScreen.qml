@@ -14,6 +14,9 @@ BigscreenUI.Page {
 
     property var visits: []
 
+    // Runs an action once the parental PIN allows it: (title, stay, action).
+    property var guard: (title, stay, action) => action()
+
     signal openUrl(string url)
     signal back()
 
@@ -70,14 +73,14 @@ BigscreenUI.Page {
                 icon.name: "edit-delete"
                 text: qsTr("Delete all")
                 Keys.onDownPressed: list.forceActiveFocus()
-                onClicked: choice.ask(qsTr("Delete all of History?"), "",
+                onClicked: screen.guard(qsTr("Delete from History"), true, () => choice.ask(qsTr("Delete all of History?"), "",
                                       [{ text: qsTr("Cancel"), value: false }, { text: qsTr("Delete all"), value: true }],
                                       yes => {
                                           if (yes) {
                                               Library.clearHistory();
                                               screen.load(0);
                                           }
-                                      }, 0)
+                                      }, 0))
             }
         }
 
@@ -139,8 +142,10 @@ BigscreenUI.Page {
                 trailingText: modelData.time
                 onActivated: screen.openUrl(modelData.url)
                 onHeld: choice.ask(title, "", [{ text: qsTr("Delete"), value: true }], () => {
-                    Library.removeVisit(modelData.id);
-                    screen.load(index);
+                    screen.guard(qsTr("Delete from History"), true, () => {
+                        Library.removeVisit(modelData.id);
+                        screen.load(index);
+                    });
                 })
             }
         }

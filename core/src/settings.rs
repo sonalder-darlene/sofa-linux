@@ -199,7 +199,10 @@ fn check(key: &str, value: &str) -> Option<String> {
         "engine_warned_version" => {
             (v.len() <= 32 && v.bytes().all(|b| b.is_ascii_digit() || b == b'.')).then(|| v.to_owned())
         }
-        "engine_warned_at" => v.parse::<u64>().ok().map(|n| n.to_string()),
+        "engine_warned_at" | "last_fail" => v.parse::<u64>().ok().map(|n| n.to_string()),
+        // The parental PIN's file (crate::pin): a salt and a hash as hex, and the wrong tries in a row.
+        "salt" | "hash" => (v.len() <= 128 && v.bytes().all(|b| b.is_ascii_hexdigit())).then(|| v.to_ascii_lowercase()),
+        "fails" => v.parse::<u32>().ok().map(|n| n.to_string()),
         _ => None,
     }
 }
