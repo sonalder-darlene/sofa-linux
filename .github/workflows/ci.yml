@@ -110,6 +110,8 @@ jobs:
             arch) pacman -Qlq sofa-tv-browser ;;
           esac | grep -q 'share/man/man1/sofa-tv-browser\.1'
           desktop-file-validate "/usr/share/applications/$(tr -d '[:space:]' < APP_ID).desktop"
+          # Every library the program links is there (Qt, libcrypto for the settings backup, SQLite).
+          if ldd /usr/bin/sofa-tv-browser | grep 'not found'; then exit 1; fi
           # The real program: its screens load KDE's TV components from Sofa's own folder, and the engine starts.
           # The engine's sandbox is off only here, where the container gives it no user namespaces.
           su builder -c 'cd /tmp && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu QTWEBENGINE_DISABLE_SANDBOX=1 sofa-tv-browser --check' | tee check.txt
@@ -147,7 +149,7 @@ jobs:
             arch) pacman -Syu --noconfirm --needed git sudo ;;
             fedora) dnf install -y git sudo util-linux ;;
             debian) apt-get update && apt-get install -y git sudo ca-certificates ;;
-            opensuse*) zypper --non-interactive install git sudo tar gzip shadow util-linux ;;
+            opensuse*) zypper --non-interactive install git sudo tar gzip shadow util-linux findutils ;;
           esac
       - uses: actions/checkout@v5
       - name: ./sofa.sh deps --install --yes
@@ -158,7 +160,10 @@ jobs:
           chown -R tester .
           su tester -c './sofa.sh build'
           su tester -c 'cd build && ctest --output-on-failure'
-          su tester -c 'QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu ./sofa.sh check' | tee check.txt
+          # The engine's sandbox is off only here, where the container gives it no user namespaces.
+          su tester -c 'QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu QTWEBENGINE_DISABLE_SANDBOX=1 ./sofa.sh check' | tee check.txt
+          grep -q "Qt" check.txt
+          # shellcheck disable=SC2016 # ~ and $(…) are the tester's, in the tester's own shell
           su tester -c './sofa.sh install && ./sofa.sh uninstall && test -z "$(find ~/.local -type f ! -name mimeinfo.cache)"'
       - uses: actions/upload-artifact@v4
         with:
