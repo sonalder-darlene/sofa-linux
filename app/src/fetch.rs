@@ -168,9 +168,10 @@ pub fn fetch_and_wait(request: FetchRequest) -> Outcome {
 
 fn fetch_may_ask(id: u64, url: &[u8]) -> bool {
     let Ok(url) = std::str::from_utf8(url) else { return false };
-    let mut pending = pending();
-    let Some(fetch) = pending.get_mut(&id) else { return false };
-    let verdict = fetch.request.check_hop(url).and_then(|()| {
+    // The fetch's own rules under the lock; the request rules after it is let go, as they may wait for the filter
+    // lists to be read, and other threads starting a fetch would wait that long too.
+    let Some(hop) = pending().get_mut(&id).map(|fetch| fetch.request.check_hop(url)) else { return false };
+    let verdict = hop.and_then(|()| {
         if crate::request_policy().blocks_fetch(url) {
             Err(FetchError::Blocked(sofa_core::fetch::host_of(url)))
         } else {
@@ -180,7 +181,9 @@ fn fetch_may_ask(id: u64, url: &[u8]) -> bool {
     match verdict {
         Ok(()) => true,
         Err(error) => {
-            fetch.refused.get_or_insert(error);
+            if let Some(fetch) = pending().get_mut(&id) {
+                fetch.refused.get_or_insert(error);
+            }
             false
         }
     }
