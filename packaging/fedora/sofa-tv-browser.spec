@@ -58,7 +58,6 @@ BuildRequires:  cmake(KF6Config)
 BuildRequires:  cmake(KF6CoreAddons)
 # %%check
 BuildRequires:  desktop-file-utils
-BuildRequires:  libappstream-glib
 BuildRequires:  appstream
 
 # The QML modules Sofa's screens import; RPM finds the libraries by itself, not these.
