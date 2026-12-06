@@ -26,6 +26,13 @@ in a new code base made for Linux.
   [HaGeZi's pop-up ad domains](https://github.com/hagezi/dns-blocklists)), so blocking needs no download, and checks
   each request with [Brave's ad-block engine](https://github.com/brave/adblock-rust). A site that doesn't work
   with it can be let through from Sofa's menu (Ad block); in private browsing that lasts until you leave it.
+- **Stronger ad blocking** (Settings, off until you switch it on): adds EasyList and EasyPrivacy, which Sofa
+  downloads from easylist.to, for the ads and trackers a list of domains can't name: rules about addresses and kinds
+  of request, with their exceptions. Settings → Filter lists shows every list with its rule count and when it was
+  last updated; each can be switched off, updated, or (the built-in ones) put back to the copy Sofa came with, and
+  more lists in hosts, Adblock Plus or uBlock Origin format can be added by their address. With "Update filter lists
+  automatically" on, the lists in use are downloaded again every few days. Sofa downloads lists through the web
+  engine, without cookies.
 - **Pop-ups and pop-unders stopped:** a page opens a window only when you press a link to it (or to its own site),
   one per press, never to a listed host. On its own, a page can't send itself to a listed host, nor to another site
   behind a window it just opened. Pop-unders that ride on a press on a picture link are stopped too. A blocked pop-up
@@ -33,7 +40,7 @@ in a new code base made for Linux.
   you open tabs.
 - Pages get no camera, microphone, location or notifications.
 
-More filter lists, site filters and Sofa's own video player come next.
+Site filters and Sofa's own video player come next.
 
 ## Install
 

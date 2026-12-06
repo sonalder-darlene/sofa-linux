@@ -792,7 +792,7 @@ T.ApplicationWindow {
     }
 
     readonly property bool inSettings: screen === "settings" || screen === "settingsPage" || screen === "setup"
-                                     || screen === "dns"
+                                     || screen === "dns" || screen === "lists"
 
     // Sofa left the screen: an unlock ends and a pad in sight goes; back in sight with Settings open, the PIN is
     // asked before they show, and leaving the pad goes back to browsing.
@@ -1305,6 +1305,11 @@ T.ApplicationWindow {
             root.openScreen("settingsPage");
             settingsPages.show(name);
         }
+        onOpenLists: {
+            root.openScreen("lists");
+            listsScreen.start();
+        }
+        onSay: words => root.notify(words)
         onBack: root.screenBack()
     }
 
@@ -1329,6 +1334,20 @@ T.ApplicationWindow {
         startThings: startPage.slots()
         onBack: root.screenBack()
         onNotify: text => root.notify(text)
+    }
+
+    FilterListsScreen {
+        id: listsScreen
+        anchors.fill: parent
+        visible: root.screen === "lists"
+        focus: visible
+        onSay: words => root.notify(words)
+        onBack: root.screenBack()
+    }
+
+    FilterListWatch {
+        windowShown: root.host.windowShown
+        onSay: words => root.notify(words)
     }
 
     SetupScreen {

@@ -1,25 +1,35 @@
 //! Ad and tracker blocking with filter lists, through Brave's adblock-rust engine.
 //!
 //! Sofa carries two domain lists of its own (StevenBlack's hosts and HaGeZi's pop-up ad domains, the same two as on
-//! Android, in `data/filters/`). Each line is one domain, and it blocks that domain and every domain under it. The
-//! lists are compiled into one engine on a worker thread when Sofa starts (about a tenth of a second). Starting
-//! doesn't wait for them, but a request asked about in the meantime does (at most [`READY_WAIT`]), so even the first
-//! pages Sofa opens load without their ads.
+//! Android, in `data/filters/`). Each line is one domain, and it blocks that domain and every domain under it. More
+//! lists can be switched on or added ([`crate::filter_lists`]): EasyList and EasyPrivacy ("Stronger ad blocking")
+//! and any list in hosts, Adblock Plus or uBlock Origin format. Those bring rules about addresses and kinds of
+//! request, exceptions, and rules that hide what ads leave behind on a page.
+//!
+//! The lists that are on are compiled on a worker thread when Sofa starts and again when they change, and swapped in
+//! whole. Starting doesn't wait for them, but a request asked about in the meantime does (at most [`READY_WAIT`]),
+//! so even the first pages Sofa opens load without their ads.
+//!
+//! Domain lists and rule lists are compiled apart: the domains alone say where a window or a page may not go (the
+//! pop-up rules), and a change to one kind doesn't hold a second copy of the other in memory. A request is asked of
+//! both, and an exception in a rule list lets through what a domain list names.
 //!
 //! The engine only decides about the parts of a page: images, scripts, frames and the like. Where a page itself may
 //! go is the pop-up rules' job, not this one. On a site where the user switched ad blocking off ([`AdAllowlist`]),
-//! nothing its pages ask for is blocked.
+//! nothing its pages ask for is blocked and nothing on them is hidden.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Condvar, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 use adblock::Engine;
-use adblock::lists::{FilterFormat, FilterSet, ParseOptions};
+use adblock::lists::FilterSet;
 
 use crate::ad_allowlist::AdAllowlist;
+use crate::filter_lists::{ListFormat, ListText};
 use crate::requests::{Request, ResourceKind};
 
 /// A filter list built into Sofa.
@@ -59,10 +69,142 @@ pub const BUNDLED: &[BundledList] = &[
 /// requests pass until the lists are in (a computer that slow is better off without the wait).
 pub const READY_WAIT: Duration = Duration::from_secs(2);
 
-/// The ad blocker: one engine for every profile (normal and private) and every thread, and the on/off switch.
+/// The most class and id names of a page one question about hiding takes.
+pub const MAX_NAMES: usize = 5000;
+/// The longest selector a list may hide by.
+const MAX_SELECTOR_CHARS: usize = 1000;
+
+/// Filter lists compiled, ready to be put in use ([`AdBlocker::publish`]).
+pub struct CompiledLists {
+    // Lists of domains: each blocks its domain and every domain under it, whatever is asked of it.
+    domains: Option<Engine>,
+    // Lists of rules: addresses, kinds of request, exceptions, and what to hide on pages.
+    rules: Option<Engine>,
+    // Whether the rule lists hide anything on pages.
+    hides: bool,
+}
+
+impl fmt::Debug for CompiledLists {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CompiledLists")
+            .field("domains", &self.domains.is_some())
+            .field("rules", &self.rules.is_some())
+            .field("hides", &self.hides)
+            .finish()
+    }
+}
+
+impl CompiledLists {
+    /// Compiles `lists`. Lines that aren't rules the engine knows are left out; this never fails.
+    #[must_use]
+    pub fn compile<'a>(lists: impl IntoIterator<Item = &'a ListText>) -> Self {
+        let mut domains = FilterSet::new(false);
+        let mut rules = FilterSet::new(false);
+        let (mut any_domains, mut any_rules, mut hides) = (false, false, false);
+        for list in lists {
+            match list.format {
+                ListFormat::Hosts => {
+                    domains.add_filter_list(list.text.as_ref().to_owned(), list.format.options());
+                    any_domains = true;
+                }
+                ListFormat::Rules => {
+                    hides = hides || list.text.contains("##");
+                    rules.add_filter_list(list.text.as_ref().to_owned(), list.format.options());
+                    any_rules = true;
+                }
+            }
+        }
+        Self {
+            domains: any_domains.then(|| Engine::new_with_filter_set(domains)),
+            rules: any_rules.then(|| Engine::new_with_filter_set(rules)),
+            hides,
+        }
+    }
+
+    /// Whether the lists block the request for `url` of kind `kind` (a filter list's name for it), made for the
+    /// page `source`.
+    fn blocks(&self, url: &str, source: &str, kind: &str) -> bool {
+        // The engine's own parser reads the address; one it can't read (data:, blob:…) has no host to block.
+        let Ok(request) = adblock::request::Request::new(url, source, kind, "GET") else { return false };
+        let by_domain = self.domains.as_ref().is_some_and(|e| e.check_network_request(&request).should_block());
+        match &self.rules {
+            None => by_domain,
+            Some(rules) => {
+                // Told that a domain list matched, the rule lists only look for a rule that can't be excepted and
+                // for an exception.
+                let result = rules.check_network_request_subset(&request, by_domain, false);
+                result.important || ((by_domain || result.filter.is_some()) && result.exception.is_none())
+            }
+        }
+    }
+
+    /// Whether the lists name the host of `url` as one no window or page should go to: a listed domain (on a domain
+    /// list, or as a rule for the whole domain), or a rule written for whole pages (`$document`).
+    fn lists_host(&self, url: &str) -> bool {
+        let as_part = adblock::request::Request::new(url, url, ResourceKind::Other.as_filter_type(), "GET");
+        if let (Some(domains), Ok(request)) = (&self.domains, &as_part)
+            && domains.check_network_request(request).should_block()
+        {
+            return true;
+        }
+        let as_page = adblock::request::Request::new(url, url, ResourceKind::Page.as_filter_type(), "GET");
+        matches!((&self.rules, as_page), (Some(rules), Ok(request)) if rules.check_network_request(&request).should_block())
+    }
+}
+
+/// What to hide on one page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageHiding {
+    /// The selectors to hide on this page whatever is on it: the site's own and the few that apply everywhere.
+    pub selectors: Vec<String>,
+    /// Whether the page should also ask about the class and id names it uses ([`AdBlocker::hiding_for_names`]).
+    pub by_name: bool,
+}
+
+/// Whether `selector` (from a list's hiding rule) may be put in a page's style sheet: plain CSS that can't leave
+/// its rule. Lists are only data; a selector that could open a block, a comment or an at-rule is refused, and so are
+/// the procedural operators some lists use, which aren't CSS.
+#[must_use]
+pub fn usable_selector(selector: &str) -> bool {
+    const PROCEDURAL: &[&str] = &[
+        ":has-text(",
+        ":-abp-",
+        ":upward(",
+        ":remove(",
+        ":remove-attr(",
+        ":remove-class(",
+        ":style(",
+        ":xpath(",
+        ":matches-",
+        ":min-text-length(",
+        ":watch-attr(",
+        ":others(",
+        ":if(",
+        ":if-not(",
+        ":nth-ancestor(",
+        ":contains(",
+        ":shadow(",
+    ];
+    let selector = selector.trim();
+    if selector.is_empty() || selector.chars().count() > MAX_SELECTOR_CHARS {
+        return false;
+    }
+    // Scriptlets (+js), HTML filters (^) and at-rules.
+    if selector.starts_with(['+', '^', '@']) {
+        return false;
+    }
+    if selector.contains(['{', '}', '\n', '\r']) || selector.contains("/*") || selector.ends_with('\\') {
+        return false;
+    }
+    !PROCEDURAL.iter().any(|operator| selector.contains(operator))
+}
+
+/// The ad blocker: the compiled lists for every profile (normal and private) and every thread, and the on/off
+/// switch.
 pub struct AdBlocker {
     enabled: AtomicBool,
-    engine: OnceLock<Engine>,
+    // None until the first lists are in.
+    lists: RwLock<Option<CompiledLists>>,
     allowlist: RwLock<AdAllowlist>,
     // Whether requests wait for the lists: from [`AdBlocker::loading`] until they are in or the wait ran out.
     waits: AtomicBool,
@@ -85,7 +227,7 @@ impl AdBlocker {
     pub fn new(enabled: bool) -> Self {
         Self {
             enabled: AtomicBool::new(enabled),
-            engine: OnceLock::new(),
+            lists: RwLock::new(None),
             allowlist: RwLock::default(),
             waits: AtomicBool::new(false),
             compiled: (Mutex::new(()), Condvar::new()),
@@ -156,10 +298,10 @@ impl AdBlocker {
         self.enabled.load(Ordering::Relaxed)
     }
 
-    /// Whether the lists are compiled and in use.
+    /// Whether lists are compiled and in use.
     #[must_use]
     pub fn is_ready(&self) -> bool {
-        self.engine.get().is_some()
+        self.read().is_some()
     }
 
     /// The lists are being compiled on another thread: until they are in, a request asked about waits for them
@@ -168,48 +310,63 @@ impl AdBlocker {
         self.waits.store(true, Ordering::Relaxed);
     }
 
-    /// The compiled lists; while they are being compiled ([`AdBlocker::loading`]), waits for them.
-    fn engine(&self) -> Option<&Engine> {
-        if let Some(engine) = self.engine.get() {
-            return Some(engine);
+    // The lists are swapped whole (one assignment), so a lock poisoned by a panic elsewhere holds either the old
+    // lists or the new ones, and is used as it is.
+    fn read(&self) -> RwLockReadGuard<'_, Option<CompiledLists>> {
+        self.lists.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The lists in use; while the first ones are being compiled ([`AdBlocker::loading`]), waits for them.
+    fn lists(&self) -> RwLockReadGuard<'_, Option<CompiledLists>> {
+        let lists = self.read();
+        if lists.is_some() || !self.waits.load(Ordering::Relaxed) {
+            return lists;
         }
-        if !self.waits.load(Ordering::Relaxed) {
-            return None;
-        }
+        // Not held while waiting: the thread that compiles needs it to put the lists in.
+        drop(lists);
         let lock = self.compiled.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (_lock, wait) = self
             .compiled
             .1
-            .wait_timeout_while(lock, READY_WAIT, |()| self.engine.get().is_none())
+            .wait_timeout_while(lock, READY_WAIT, |()| !self.is_ready())
             .unwrap_or_else(PoisonError::into_inner);
         if wait.timed_out() && self.waits.swap(false, Ordering::Relaxed) {
             eprintln!("sofa-tv-browser: the filter lists are still compiling; requests pass until they are in");
         }
-        self.engine.get()
+        self.read()
     }
 
-    /// Compiles `lists` (domain lists, one domain per line) into the engine. Only the first call counts: the
-    /// lists in use don't change while Sofa runs.
+    /// Puts `lists` in use, in place of the ones before. Requests made after this follow them; pages already shown
+    /// keep what they loaded.
+    pub fn publish(&self, lists: CompiledLists) {
+        let old = self.lists.write().unwrap_or_else(PoisonError::into_inner).replace(lists);
+        // Freed outside the lock: request checks don't wait for it.
+        drop(old);
+        // Under the lock, so a request that just found no lists is already waiting and gets woken.
+        let _lock = self.compiled.0.lock().unwrap_or_else(PoisonError::into_inner);
+        self.compiled.1.notify_all();
+    }
+
+    /// Compiles `lists` (domain lists, one domain per line) and puts them in use.
     pub fn load<I, S>(&self, lists: I)
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        let mut set = FilterSet::new(false);
-        let options = ParseOptions { format: FilterFormat::Hosts, ..ParseOptions::default() };
-        for text in lists {
-            set.add_filter_list(text.into(), options);
-        }
-        // A second call loses the race and drops its engine; the first one stays.
-        let _ = self.engine.set(Engine::new_with_filter_set(set));
-        // Under the lock, so a request that just found no engine is already waiting and gets woken.
-        let _lock = self.compiled.0.lock().unwrap_or_else(PoisonError::into_inner);
-        self.compiled.1.notify_all();
+        let texts: Vec<ListText> = lists
+            .into_iter()
+            .map(|text| ListText { id: String::new(), text: text.into().into(), format: ListFormat::Hosts })
+            .collect();
+        self.publish(CompiledLists::compile(&texts));
     }
 
-    /// Compiles the lists built into Sofa.
+    /// Compiles the lists built into Sofa and puts them in use.
     pub fn load_bundled(&self) {
-        self.load(BUNDLED.iter().map(BundledList::text));
+        let texts: Vec<ListText> = BUNDLED
+            .iter()
+            .map(|list| ListText { id: list.id.to_owned(), text: list.text().into(), format: ListFormat::Hosts })
+            .collect();
+        self.publish(CompiledLists::compile(&texts));
     }
 
     /// Whether ad blocking applies on the page at `page`: switched on, and not switched off for its site.
@@ -221,14 +378,12 @@ impl AdBlocker {
     /// Whether the lists name the host of `url`, for the windows a page opens and the pages a site sends Sofa to
     /// (the pop-up rules, [`crate::popups`]). Whether blocking is on is not asked here.
     ///
-    /// Sofa's lists are domain lists, and a domain on them stands for the whole host, whatever is asked of it. The
-    /// engine never applies a plain domain rule to a page, so it is asked as for any other part of a page. Lists with
-    /// `$popup` or `$document` rules will need a check of their own here.
+    /// A domain on a domain list stands for the whole host, whatever is asked of it. Of the rule lists, the rules
+    /// that name a whole domain and nothing else count the same way, and so do rules written for whole pages; the
+    /// engine never applies any other rule to a page.
     #[must_use]
     pub fn lists_host(&self, url: &str) -> bool {
-        let Some(engine) = self.engine() else { return false };
-        adblock::request::Request::new(url, url, ResourceKind::Other.as_filter_type(), "GET")
-            .is_ok_and(|r| engine.check_network_request(&r).should_block())
+        self.lists().as_ref().is_some_and(|lists| lists.lists_host(url))
     }
 
     /// Whether `request` is for an ad or a tracker and must not be sent. Pages themselves (`ResourceKind::Page`)
@@ -238,13 +393,60 @@ impl AdBlocker {
         if request.kind == ResourceKind::Page || !self.is_enabled() {
             return false;
         }
-        let Some(engine) = self.engine() else { return false };
-        // The engine's own parser reads the address; one it can't read (data:, blob:…) has no host to block.
-        let listed =
-            adblock::request::Request::new(request.url, request.first_party, request.kind.as_filter_type(), "GET")
-                .is_ok_and(|r| engine.check_network_request(&r).should_block());
+        let listed = self
+            .lists()
+            .as_ref()
+            .is_some_and(|lists| lists.blocks(request.url, request.first_party, request.kind.as_filter_type()));
         // The site switch is read only for what the lists would block: a few requests per page, not every one.
         listed && !self.allows_site(request.first_party)
+    }
+
+    /// Whether the lists in use hide anything on pages, and blocking is on: only then is it worth a page's while to
+    /// ask ([`AdBlocker::page_hiding`]).
+    #[must_use]
+    pub fn hides_elements(&self) -> bool {
+        self.is_enabled() && self.read().as_ref().is_some_and(|lists| lists.hides)
+    }
+
+    /// What to hide in the document at `frame`, shown in the tab whose page is `page` (the same address for the page
+    /// itself). `None` where nothing is hidden: ad blocking is off, or off for the page's site, or no list hides
+    /// anything.
+    #[must_use]
+    pub fn page_hiding(&self, page: &str, frame: &str) -> Option<PageHiding> {
+        if !self.is_on_for(page) {
+            return None;
+        }
+        let lists = self.read();
+        let rules = lists.as_ref().filter(|lists| lists.hides)?.rules.as_ref()?;
+        let found = rules.url_cosmetic_resources(frame);
+        let mut selectors: Vec<String> = found.hide_selectors.into_iter().filter(|s| usable_selector(s)).collect();
+        // The same page gets the same answer each time.
+        selectors.sort_unstable();
+        Some(PageHiding { selectors, by_name: !found.generichide })
+    }
+
+    /// The selectors to hide in the document at `frame` (in the tab whose page is `page`) for the class and id
+    /// names it uses: of the tens of thousands of rules that start with a class or an id, only those the page has
+    /// a use for. At most [`MAX_NAMES`] names of each kind are looked at.
+    #[must_use]
+    pub fn hiding_for_names(&self, page: &str, frame: &str, classes: &[&str], ids: &[&str]) -> Vec<String> {
+        if !self.is_on_for(page) {
+            return Vec::new();
+        }
+        let lists = self.read();
+        let Some(rules) = lists.as_ref().filter(|lists| lists.hides).and_then(|lists| lists.rules.as_ref()) else {
+            return Vec::new();
+        };
+        let page_rules = rules.url_cosmetic_resources(frame);
+        if page_rules.generichide {
+            return Vec::new();
+        }
+        let exceptions: &HashSet<String> = &page_rules.exceptions;
+        let classes = classes.iter().take(MAX_NAMES);
+        let ids = ids.iter().take(MAX_NAMES);
+        let mut selectors = rules.hidden_class_id_selectors(classes, ids, exceptions);
+        selectors.retain(|s| usable_selector(s));
+        selectors
     }
 }
 
@@ -259,6 +461,17 @@ mod tests {
     fn loaded(lists: &[&str]) -> AdBlocker {
         let ads = AdBlocker::new(true);
         ads.load(lists.iter().copied());
+        ads
+    }
+
+    /// An ad blocker with the domain list `domains` and the rule list `rules` in use.
+    fn with_rules(domains: &str, rules: &str) -> AdBlocker {
+        let texts = [
+            ListText { id: "d".to_owned(), text: domains.to_owned().into(), format: ListFormat::Hosts },
+            ListText { id: "r".to_owned(), text: rules.to_owned().into(), format: ListFormat::Rules },
+        ];
+        let ads = AdBlocker::new(true);
+        ads.publish(CompiledLists::compile(&texts));
         ads
     }
 
@@ -288,7 +501,9 @@ mod tests {
     fn nothing_is_blocked_while_switched_off_or_before_the_lists_are_in() {
         let waiting = AdBlocker::new(true);
         assert!(!waiting.blocks(&request("https://ads.example/a.js", ResourceKind::Script)));
+        assert!(!waiting.is_ready());
         let ads = loaded(&["ads.example\n"]);
+        assert!(ads.is_ready());
         ads.set_enabled(false);
         assert!(!ads.blocks(&request("https://ads.example/a.js", ResourceKind::Script)));
         ads.set_enabled(true);
@@ -349,10 +564,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_load_counts() {
+    fn new_lists_take_the_place_of_the_old_ones() {
         let ads = loaded(&["ads.example\n"]);
         ads.load(["other.example\n"]);
-        assert!(ads.blocks(&request("https://ads.example/a.js", ResourceKind::Script)));
+        assert!(!ads.blocks(&request("https://ads.example/a.js", ResourceKind::Script)));
+        assert!(ads.blocks(&request("https://other.example/a.js", ResourceKind::Script)));
+        // No lists at all is a set of lists too: nothing is blocked, and nobody waits.
+        ads.publish(CompiledLists::compile(&[]));
+        assert!(ads.is_ready());
         assert!(!ads.blocks(&request("https://other.example/a.js", ResourceKind::Script)));
     }
 
@@ -380,5 +599,144 @@ mod tests {
         ads.load_bundled();
         assert!(ads.blocks(&request("https://ad.doubleclick.net/a.png", ResourceKind::Image)));
         assert!(!ads.blocks(&request("https://www.wikipedia.org/static/a.png", ResourceKind::Image)));
+    }
+
+    #[test]
+    fn rule_lists_block_by_address_and_kind_of_request() {
+        let ads = with_rules("ads.example\n", "/banners/*\n||tracker.example^$script\n||cdn.example^$third-party\n");
+        assert!(ads.blocks(&request("https://news.example/banners/top.png", ResourceKind::Image)));
+        assert!(ads.blocks(&request("https://tracker.example/t.js", ResourceKind::Script)));
+        assert!(!ads.blocks(&request("https://tracker.example/t.png", ResourceKind::Image)));
+        // Third party: asked for by a page of another site.
+        assert!(ads.blocks(&request("https://cdn.example/lib.js", ResourceKind::Script)));
+        let own = Request {
+            url: "https://cdn.example/lib.js",
+            first_party: "https://cdn.example/",
+            kind: ResourceKind::Script,
+        };
+        assert!(!ads.blocks(&own));
+        // The domain list still counts beside the rules.
+        assert!(ads.blocks(&request("https://ads.example/a.js", ResourceKind::Script)));
+        assert!(!ads.blocks(&request("https://news.example/story.png", ResourceKind::Image)));
+    }
+
+    #[test]
+    fn an_exception_in_a_rule_list_lets_through_what_a_domain_list_names() {
+        let ads = with_rules(
+            "ads.example\nstrict.example\n",
+            "@@||ads.example/player.js\n||strict.example^$important\n@@||strict.example^\n",
+        );
+        assert!(!ads.blocks(&request("https://ads.example/player.js", ResourceKind::Script)));
+        assert!(ads.blocks(&request("https://ads.example/other.js", ResourceKind::Script)));
+        // A rule marked important can't be excepted.
+        assert!(ads.blocks(&request("https://strict.example/a.js", ResourceKind::Script)));
+    }
+
+    #[test]
+    fn only_page_rules_and_listed_domains_keep_a_window_or_page_away() {
+        let ads = with_rules(
+            "ads.example\n",
+            "||whole.example^\n||scripts.example^$script\n/landing/*\n||pages.example^$document\n",
+        );
+        assert!(ads.lists_host("https://ads.example/x"));
+        assert!(ads.lists_host("https://pages.example/x"));
+        // A rule that names a whole domain and nothing else is a listed domain too.
+        assert!(ads.lists_host("https://whole.example/x"));
+        // Rules about the parts of pages say nothing about where a page may go.
+        assert!(!ads.lists_host("https://scripts.example/x"));
+        assert!(!ads.lists_host("https://news.example/landing/1"));
+    }
+
+    #[test]
+    fn hiding_rules_give_a_pages_own_selectors_and_those_for_the_names_it_uses() {
+        let ads = with_rules(
+            "ads.example\n",
+            "##.ad-box\n###sponsored\n##div[data-ad]\nnews.example##.promo\nother.example##.only-there\nnews.example#@#.ad-box\n",
+        );
+        assert!(ads.hides_elements());
+        let page = "https://news.example/story";
+        let hiding = ads.page_hiding(page, page).expect("hiding is on");
+        assert!(hiding.by_name);
+        // The site's own rule and the one that fits no name; not another site's.
+        assert_eq!(hiding.selectors, [".promo", "div[data-ad]"]);
+        // By name: the id rule; the class rule is excepted on this site.
+        assert_eq!(ads.hiding_for_names(page, page, &["ad-box", "story"], &["sponsored"]), ["#sponsored"]);
+        let elsewhere = "https://blog.example/";
+        let mut found = ads.hiding_for_names(elsewhere, elsewhere, &["ad-box"], &["sponsored"]);
+        found.sort_unstable();
+        assert_eq!(found, ["#sponsored", ".ad-box"]);
+        // A frame is asked about by its own address, and switched by its tab's page.
+        let frame = "https://other.example/embed";
+        assert_eq!(
+            ads.page_hiding(page, frame).map(|h| h.selectors),
+            Some(vec![".only-there".to_owned(), "div[data-ad]".to_owned()])
+        );
+    }
+
+    #[test]
+    fn nothing_is_hidden_where_ad_blocking_is_off_or_no_list_hides() -> io::Result<()> {
+        let page = "https://news.example/";
+        let plain = with_rules("ads.example\n", "||tracker.example^\n");
+        assert!(!plain.hides_elements());
+        assert_eq!(plain.page_hiding(page, page), None);
+        assert!(plain.hiding_for_names(page, page, &["ad-box"], &[]).is_empty());
+        let ads = with_rules("", "##.ad-box\n##div[data-ad]\n");
+        ads.allow_site(page, true, false)?;
+        assert_eq!(ads.page_hiding(page, page), None);
+        assert!(ads.hiding_for_names(page, page, &["ad-box"], &[]).is_empty());
+        assert!(ads.page_hiding("https://blog.example/", "https://blog.example/").is_some());
+        ads.set_enabled(false);
+        assert!(!ads.hides_elements());
+        assert_eq!(ads.page_hiding("https://blog.example/", "https://blog.example/"), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_page_excepted_from_generic_hiding_keeps_only_its_own_rules() {
+        let ads = with_rules("", "##.ad-box\n##div[data-ad]\nnews.example##.promo\n@@||news.example^$generichide\n");
+        let page = "https://news.example/";
+        let hiding = ads.page_hiding(page, page).expect("hiding is on");
+        assert!(!hiding.by_name);
+        assert_eq!(hiding.selectors, [".promo"]);
+        assert!(ads.hiding_for_names(page, page, &["ad-box"], &[]).is_empty());
+    }
+
+    #[test]
+    fn selectors_that_could_leave_their_rule_are_refused() {
+        for good in [
+            ".ad",
+            "#top-ad",
+            "div[data-ad=\"1\"] > span",
+            "a[href^=\"https://ads.example/\"]",
+            ".a\\:b",
+            "div:has(> .ad)",
+        ] {
+            assert!(usable_selector(good), "{good}");
+        }
+        for bad in [
+            "",
+            "  ",
+            ".ad{background:url(https://tracker.example/)}",
+            ".ad,{",
+            "} body { display:none",
+            ".ad /* x",
+            "@import url(x)",
+            "+js(abort-on-property-read, ads)",
+            "^script:has-text(ad)",
+            ".ad\n.b",
+            "div:has-text(Sponsored)",
+            ".ad:style(position: absolute !important)",
+            ".ad:remove()",
+            "div:-abp-has(.ad)",
+            ".ad\\",
+        ] {
+            assert!(!usable_selector(bad), "{bad:?}");
+        }
+        assert!(!usable_selector(&".a".repeat(600)));
+        // A refused selector never reaches a page.
+        let ads =
+            with_rules("", "news.example##.ok\nnews.example##.bad{color:red}\nnews.example##.x:style(color: red)\n");
+        let page = "https://news.example/";
+        assert_eq!(ads.page_hiding(page, page).map(|h| h.selectors), Some(vec![".ok".to_owned()]));
     }
 }

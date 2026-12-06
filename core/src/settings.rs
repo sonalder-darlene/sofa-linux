@@ -23,6 +23,11 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("open_at_start", "home"),
     ("start_page", ""),
     ("adblock", "true"),
+    // Whether the filter lists that are on are downloaded again every few days.
+    ("auto_update_lists", "false"),
+    // The questions about ad blocking were asked once: the offer of stronger blocking, and keeping lists up to date.
+    ("stronger_asked", "false"),
+    ("list_updates_asked", "false"),
     // Days, or -1 (always) or 0 (never): crate::history_days.
     ("history_days", "90"),
     // Custom DNS (crate::dns): the main and the fallback service, each a built-in service's id, a DNS over HTTPS
@@ -186,9 +191,8 @@ fn check(key: &str, value: &str) -> Option<String> {
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
         "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay"
-        | "most_visited" | "dark_pages" | "back_goes_back" | "clear_on_exit" => {
-            matches!(v, "true" | "false").then(|| v.to_owned())
-        }
+        | "most_visited" | "dark_pages" | "back_goes_back" | "clear_on_exit" | "auto_update_lists"
+        | "stronger_asked" | "list_updates_asked" => matches!(v, "true" | "false").then(|| v.to_owned()),
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),

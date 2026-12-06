@@ -27,6 +27,9 @@ BigscreenUI.ScrollablePage {
     signal openDns()
     // A page of its own is asked for: "menu" (Menu buttons).
     signal pageRequested(string name)
+    signal openLists()
+    // Something to say in passing (a toast).
+    signal say(string words)
     signal back()
     signal notify(string text)
     // The size of pages or Dark web pages changed.
@@ -46,7 +49,7 @@ BigscreenUI.ScrollablePage {
         revision++;
         pageSwitches.refresh();
         const rows = { engine: engineRow, open: openRow, adblock: adBlockRow, dns: dnsRow, history: historyRow,
-                       about: aboutRow };
+                       about: aboutRow, stronger: strongerRow, lists: listsRow };
         (rows[focusKey] || engineRow).forceActiveFocus();
         scrollToTop();
     }
@@ -86,6 +89,38 @@ BigscreenUI.ScrollablePage {
     readonly property string dnsName: {
         const main = setting("dns_main", revision);
         return main === "" ? qsTr("System DNS") : JSON.parse(Dns.describe(main)).name;
+    }
+    // The filter lists: {rules, stronger, …} (FilterLists.state).
+    readonly property var filterLists: (revision, JSON.parse(FilterLists.state()))
+    readonly property bool autoUpdateLists: setting("auto_update_lists", revision) === "true"
+
+    function setAutoUpdateLists(on) {
+        Session.setValue("auto_update_lists", on ? "true" : "false");
+        Session.setValue("list_updates_asked", "true");
+        FilterLists.checkDue(on);
+        revision++;
+    }
+
+    // EasyList and EasyPrivacy in one switch; they are downloaded when it is switched on.
+    function setStronger(on) {
+        // Chosen here either way: the first start doesn't offer it again.
+        Session.setValue("stronger_asked", "true");
+        if (FilterLists.setStronger(on)) {
+            say(qsTr("Downloading EasyList and EasyPrivacy…"));
+        }
+        revision++;
+        if (on && !autoUpdateLists) {
+            // These lists change every few days, so switching them on suggests keeping them up to date.
+            lastRow = strongerRow;
+            choice.ask(qsTr("Keep them up to date?"),
+                       qsTr("EasyList and EasyPrivacy change every few days, as ad networks move. Turn on automatic list updates so they keep up?"),
+                       [{ text: qsTr("Turn on"), value: true }, { text: qsTr("Not now"), value: false }],
+                       yes => {
+                           if (yes) {
+                               setAutoUpdateLists(true);
+                           }
+                       }, 0);
+        }
     }
 
     // Settings → Keep history for: the stored value (days, -1 always, 0 never) and its name.
@@ -343,6 +378,35 @@ BigscreenUI.ScrollablePage {
                 screen.revision++;
             }
         }
+        BigscreenUI.SwitchDelegate {
+            id: strongerRow
+            Layout.fillWidth: true
+            icon.name: "security-high"
+            text: qsTr("Stronger ad blocking")
+            description: qsTr("Adds EasyList and EasyPrivacy: more ads, trackers and pop-ups blocked, and the empty boxes ads leave hidden. Uses more memory; best with automatic list updates.")
+            checked: screen.filterLists.stronger
+            onToggled: screen.setStronger(checked)
+        }
+        BigscreenUI.SwitchDelegate {
+            id: autoUpdateRow
+            Layout.fillWidth: true
+            icon.name: "view-refresh"
+            text: qsTr("Update filter lists automatically")
+            description: qsTr("Every few days, for the lists that are on. Sofa downloads each from its address without cookies; those sites see your IP address.")
+            checked: screen.autoUpdateLists
+            onToggled: screen.setAutoUpdateLists(checked)
+        }
+        BigscreenUI.ButtonDelegate {
+            id: listsRow
+            Layout.fillWidth: true
+            icon.name: "view-list-details"
+            text: qsTr("Filter lists")
+            description: Words.count(screen.filterLists.rules, qsTr("%n rule"), qsTr("%n rules"))
+            onClicked: {
+                screen.lastRow = listsRow;
+                screen.openLists();
+            }
+        }
         SettingsRow {
             id: pinRow
             icon.name: "object-locked"
@@ -421,6 +485,14 @@ BigscreenUI.ScrollablePage {
                 screen.lastRow = aboutRow;
                 screen.about();
             }
+        }
+    }
+
+    Connections {
+        target: FilterLists
+        enabled: screen.visible
+        function onChanged() {
+            screen.revision++;
         }
     }
 

@@ -6,6 +6,8 @@ mod browsing_data;
 mod core_object;
 mod dns_object;
 mod fetch;
+mod filters;
+mod filters_object;
 mod install;
 mod library_object;
 mod lock_object;
@@ -227,13 +229,7 @@ fn read_ad_choices() {
 /// Compiles the ad blocker's lists on a worker thread, so the window doesn't wait. The first pages' requests wait for
 /// the lists instead (that tenth of a second), so they load without their ads.
 fn start_ad_blocker() {
-    let ads = ad_blocker();
-    let compiling = Arc::clone(ads);
-    let spawned = std::thread::Builder::new().name("sofa-filters".to_owned()).spawn(move || compiling.load_bundled());
-    match spawned {
-        Ok(_) => ads.loading(),
-        Err(error) => eprintln!("sofa-tv-browser: the filter lists could not be loaded ({error}); ads are not blocked"),
-    }
+    filters::filters().start();
 }
 
 /// The first lines of `--check`: what this build runs on.

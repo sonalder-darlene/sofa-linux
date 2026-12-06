@@ -19,6 +19,7 @@ pub mod dns_providers;
 pub mod donations;
 pub mod engine_age;
 pub mod fetch;
+pub mod filter_lists;
 pub mod folders;
 pub mod history_days;
 pub mod library;

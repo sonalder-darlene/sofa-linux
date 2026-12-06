@@ -30,6 +30,8 @@ fn main() {
         "qml/BookmarksScreen.qml",
         "qml/BrowseMenu.qml",
         "qml/ChoiceDialog.qml",
+        "qml/FilterListWatch.qml",
+        "qml/FilterListsScreen.qml",
         "qml/HistoryScreen.qml",
         "qml/KeyboardShortcuts.qml",
         "qml/ListRow.qml",
@@ -62,6 +64,7 @@ fn main() {
             "src/other_apps_object.rs",
             "src/page_rules_object.rs",
             "src/fetch.rs",
+            "src/filters_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")

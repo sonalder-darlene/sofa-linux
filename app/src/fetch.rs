@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 
 use cxx_qt_lib::QString;
 use sofa_core::fetch::{Failure, FetchError, FetchRequest};
@@ -83,6 +83,26 @@ impl Fetched {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// The file's bytes.
+    ///
+    /// # Errors
+    ///
+    /// The file can't be read.
+    pub fn bytes(&self) -> Result<Vec<u8>, FetchError> {
+        std::fs::read(&self.path).map_err(|_| FetchError::Disk)
+    }
+
+    /// The file as text; bytes that aren't UTF-8 become the replacement character.
+    ///
+    /// # Errors
+    ///
+    /// The file can't be read.
+    pub fn text(&self) -> Result<String, FetchError> {
+        self.bytes().map(|bytes| {
+            String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+        })
+    }
 }
 
 impl Drop for Fetched {
@@ -133,6 +153,17 @@ pub fn fetch(request: FetchRequest, done: impl FnOnce(Outcome) + Send + 'static)
     let max_bytes = request.max_bytes();
     pending().insert(id, Pending { request, refused: None, done: Box::new(done) });
     ffi::start_fetch(id, &address, max_bytes, &QString::from(folder.to_string_lossy().as_ref()));
+}
+
+/// Fetches `request` and waits for it. For worker threads only: on the main thread it would wait for ever, as the
+/// answer comes through that thread.
+pub fn fetch_and_wait(request: FetchRequest) -> Outcome {
+    let (sender, receiver) = mpsc::channel();
+    fetch(request, move |outcome| {
+        // The receiver is gone only when its thread is, and then nobody wants the file.
+        let _ = sender.send(outcome);
+    });
+    receiver.recv().unwrap_or(Err(FetchError::Cancelled))
 }
 
 fn fetch_may_ask(id: u64, url: &[u8]) -> bool {
