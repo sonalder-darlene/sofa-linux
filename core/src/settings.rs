@@ -27,6 +27,12 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("dns_main", ""),
     ("dns_fallback", ""),
     ("dns_strict", "false"),
+    // The page switches (crate::page_rules).
+    ("cookies", "true"),
+    ("block_3p_cookies", "true"),
+    ("send_gpc", "false"),
+    ("javascript", "true"),
+    ("autoplay", "true"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -158,7 +164,9 @@ fn check(key: &str, value: &str) -> Option<String> {
     let v = value.trim();
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
-        "adblock" | "dns_strict" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay" => {
+            matches!(v, "true" | "false").then(|| v.to_owned())
+        }
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
@@ -258,6 +266,18 @@ mod tests {
         assert_eq!(s.get("dns_strict"), "false");
         assert!(s.set("dns_strict", "true")?);
         assert!(!s.set("dns_strict", "yes")?);
+        for (key, default) in [
+            ("cookies", "true"),
+            ("block_3p_cookies", "true"),
+            ("send_gpc", "false"),
+            ("javascript", "true"),
+            ("autoplay", "true"),
+        ] {
+            assert_eq!(s.get(key), default, "{key}");
+            assert!(!s.set(key, "1")?, "{key}");
+            assert!(s.set(key, "false")?, "{key}");
+            assert_eq!(s.get(key), "false", "{key}");
+        }
         assert_eq!(history_days::from_stored(s.get("history_days")), history_days::DEFAULT);
         assert_eq!(s.get("history_days"), history_days::DEFAULT.to_string());
         assert!(s.set("history_days", "-1")?);

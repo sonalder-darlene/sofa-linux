@@ -24,6 +24,7 @@ fn main() {
         "qml/HistoryScreen.qml",
         "qml/KeyboardShortcuts.qml",
         "qml/ListRow.qml",
+        "qml/PageSwitches.qml",
         "qml/PageView.qml",
         "qml/Pointer.qml",
         "qml/SearchScreen.qml",
@@ -44,6 +45,7 @@ fn main() {
             "src/session_object.rs",
             "src/popup_object.rs",
             "src/dns_object.rs",
+            "src/page_rules_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")
@@ -52,6 +54,8 @@ fn main() {
         .cpp_file("cpp/sofa/shell.cpp")
         .cpp_file("cpp/sofa/dns.h")
         .cpp_file("cpp/sofa/dns.cpp")
+        .cpp_file("cpp/sofa/page_rules.h")
+        .cpp_file("cpp/sofa/page_rules.cpp")
         .qt_module("Quick")
         .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")

@@ -72,6 +72,28 @@ WebEngineView {
     // file can't read other files.
     settings.webRTCPublicInterfacesOnly: true
     settings.localContentCanAccessFileUrls: false
+    // Settings' page switches: whether pages run scripts, and whether video and sound start without a press.
+    settings.javascriptEnabled: Switches.javascript
+    settings.playbackRequiresUserGesture: !Switches.autoplay
+    // Global Privacy Control as a page's own scripts read it (the request header is added for every request).
+    readonly property bool tellsGpc: Switches.gpc
+    onTellsGpcChanged: putGpcScript()
+    Component.onCompleted: putGpcScript()
+    function putGpcScript() {
+        for (const old of userScripts.find("sofa-gpc")) {
+            userScripts.remove(old);
+        }
+        if (!tellsGpc) {
+            return;
+        }
+        const script = WebEngine.script();
+        script.name = "sofa-gpc";
+        script.sourceCode = Switches.gpcScript;
+        script.injectionPoint = WebEngineScript.DocumentCreation;
+        script.worldId = WebEngineScript.MainWorld;
+        script.runsOnSubFrames = true;
+        userScripts.insert(script);
+    }
 
     // Out of sight (another tab or screen in front, or Sofa's window hidden): muted at once, then its media
     // paused and the page frozen, so it can't play, run or open anything. In sight: running again, its media

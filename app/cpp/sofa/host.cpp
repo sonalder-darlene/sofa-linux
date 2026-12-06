@@ -2,6 +2,8 @@
 
 #include "sofa/host.h"
 
+#include "sofa/page_rules.h"
+
 #include <QtCore/QCoreApplication>
 #include <QtDBus/QDBusConnection>
 #include <QtDBus/QDBusMessage>
@@ -173,10 +175,10 @@ QObject *Host::newPrivateProfile()
 void Host::setUpProfile(QQuickWebEngineProfile *profile)
 {
     profile->setUrlRequestInterceptor(m_interceptor);
-    // Cookies only for the site in the address bar: a frame or a request from another site neither sets nor reads
-    // them.
+    // Which cookies are kept and read is Settings' choice (Cookies, Block third-party cookies). As Sofa comes:
+    // only for the site in the address bar; a frame or a request from another site neither sets nor reads them.
     profile->cookieStore()->setCookieFilter(
-        [](const QWebEngineCookieStore::FilterRequest &request) { return !request.thirdParty; });
+        [](const QWebEngineCookieStore::FilterRequest &request) { return cookieAllowed(request.thirdParty); });
     // What a page asked for and was refused is not written down: every page is refused afresh, and nothing about
     // the sites visited stays in a permissions file.
     profile->setPersistentPermissionsPolicy(QQuickWebEngineProfile::PersistentPermissionsPolicy::AskEveryTime);

@@ -33,6 +33,7 @@ BigscreenUI.ScrollablePage {
     // focus.
     function start(focusKey) {
         revision++;
+        pageSwitches.refresh();
         const rows = { engine: engineRow, open: openRow, adblock: adBlockRow, dns: dnsRow, history: historyRow,
                        about: aboutRow };
         (rows[focusKey] || engineRow).forceActiveFocus();
@@ -169,6 +170,9 @@ BigscreenUI.ScrollablePage {
             text: qsTr("DNS")
             description: screen.dnsName
             onClicked: screen.openDns()
+        }
+        PageSwitches {
+            id: pageSwitches
         }
         BigscreenUI.ButtonDelegate {
             id: historyRow

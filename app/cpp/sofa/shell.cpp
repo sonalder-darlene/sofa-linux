@@ -2,6 +2,7 @@
 
 #include "sofa/shell.h"
 #include "sofa/dns.h"
+#include "sofa/page_rules.h"
 #include "sofa/host.h"
 
 #include <QtCore/QVariantMap>
@@ -81,6 +82,11 @@ public:
         const QByteArray firstParty = info.firstPartyUrl().toEncoded();
         if (m_policy->shouldBlock(bytesOf(url), bytesOf(firstParty), kindOf(info.resourceType()))) {
             info.block(true);
+            return;
+        }
+        // Global Privacy Control, when Settings turned it on. Do Not Track is never sent.
+        if (sendGpc()) {
+            info.setHttpHeader(QByteArrayLiteral("Sec-GPC"), QByteArrayLiteral("1"));
         }
     }
 

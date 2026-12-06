@@ -5,6 +5,7 @@ mod dns_object;
 mod install;
 mod library_object;
 mod options;
+mod page_rules_object;
 mod paths;
 mod popup_object;
 mod reply;
@@ -106,6 +107,8 @@ fn run(options: &Options) -> ExitCode {
             start_ad_blocker();
             // Before the first page loads: the chosen DNS services look its name up.
             dns_object::apply_saved();
+            // And the page switches say which cookies it may keep and what its requests carry.
+            page_rules_object::apply_saved();
             MAIN_QML
         }
     };
