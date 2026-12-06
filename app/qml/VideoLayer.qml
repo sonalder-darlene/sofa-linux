@@ -30,6 +30,9 @@ Item {
     // The arrows and OK are the pointer's, over the page's own controls.
     readonly property bool pointerMode: active && video.pointerMode
 
+    // "Always play in another app": this full screen's video was handed over, or tried.
+    property bool handedOver: false
+
     // The notice that stays until taken away ("" for none), and whether a timed one is up over it.
     property string lasting: ""
     property bool timed: false
@@ -64,6 +67,7 @@ Item {
 
     function reset() {
         bar.hide();
+        handedOver = false;
         fast.visible = false;
         holdTimer.stop();
         noticeTimer.stop();
@@ -106,6 +110,15 @@ Item {
         }
         function onBarKey(key, pressed) {
             bar.key(key, pressed);
+        }
+        // "Always play in another app": once per full screen, when the video has really started.
+        function onPositionChanged() {
+            const video = layer.video;
+            if (layer.active && !layer.handedOver && !layer.covered && Session.value("force_external_player") === "true"
+                    && Players.goesByItself(video.position, video.duration, video.paused)) {
+                layer.handedOver = true;
+                layer.main.playElsewhere(true);
+            }
         }
         function onStillLoading(on) {
             layer.lastingNotice(on ? qsTr("The video is still loading. The site may be slow or out of reach.") : "");
@@ -162,6 +175,7 @@ Item {
         }
         onCommand: (cmd, value) => layer.view.videoCommand(cmd, value, "")
         onPointerRequested: layer.video.usePointer()
+        onPlayInRequested: layer.main.playElsewhere(false)
         onExitRequested: layer.main.leaveFullScreen(layer.view)
     }
 

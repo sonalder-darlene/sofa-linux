@@ -16,6 +16,7 @@ mod options;
 mod other_apps_object;
 mod page_rules_object;
 mod paths;
+mod players_object;
 mod popup_object;
 mod reply;
 mod session_object;

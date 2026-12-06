@@ -176,6 +176,12 @@
         return [r.left, r.top, r.width, r.height, flag(v.muted || v.volume === 0), flag(!v.paused), flag(v.loop),
           isFinite(v.duration) ? v.duration : v.duration === Infinity ? -1 : 0, F].join(",");
       }
+      // "Play in…": whether this frame's largest video is protected, where it is, its size and its address.
+      case "source": {
+        const v = largest();
+        if (!v) return "";
+        return [flag(!!v.mediaKeys), v.currentTime || 0, area(v), v.currentSrc || v.src || ""].join(",");
+      }
       // Where the frame inside this one of that index is, for Watch's press: its content's left and top.
       case "where": {
         const inner = frames[value];

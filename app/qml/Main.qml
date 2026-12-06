@@ -72,7 +72,7 @@ T.ApplicationWindow {
     property bool darkPages: Session.value("dark_pages") === "true"
 
     // Anything Sofa asks over the page or the start page: while one is up the arrows and OK belong to it.
-    readonly property bool dialogOpen: linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
+    readonly property bool dialogOpen: playIn.asking || linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
                                        || engineNotice.visible || pageChoice.visible || pageText.visible
     // The question a page asked that is on screen: what answers the engine's request (called with whether the user
     // agreed, and the text typed), and the page it came from. Always answered: when the dialog closes, or when the
@@ -613,6 +613,11 @@ T.ApplicationWindow {
         watcher.start();
     }
 
+    // "Play in…": the page's video goes to another player; `bySelf` when no button was pressed for it.
+    function playElsewhere(bySelf) {
+        playIn.start(bySelf);
+    }
+
     function leaveFullScreen(view) {
         if (!view || !view.isFullScreen) {
             return;
@@ -688,6 +693,7 @@ T.ApplicationWindow {
         switch (name) {
         case "home": goHome(); break;
         case "watch": closeMenu(); watch(); break;
+        case "playIn": closeMenu(); playElsewhere(false); break;
         case "back": if (view && view.canGoBack) { view.goBack(); closeMenu(); } break;
         case "forward": if (view && view.canGoForward) { view.goForward(); closeMenu(); } break;
         case "reload": if (view) { view.reload(); closeMenu(); } break;
@@ -997,6 +1003,10 @@ T.ApplicationWindow {
         // Watch: the page's main video, playing, in full screen.
         Watch {
             id: watcher
+            main: root
+        }
+        PlayIn {
+            id: playIn
             main: root
         }
 

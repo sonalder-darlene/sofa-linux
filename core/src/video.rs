@@ -143,6 +143,8 @@ pub enum Command {
     Go,
     /// Watch: where in this frame is the frame inside it of this index?
     Where(f64),
+    /// "Play in…": what is this frame's main video, and where does it come from?
+    Source,
 }
 
 impl Command {
@@ -164,6 +166,7 @@ impl Command {
             "locate" => Self::Locate,
             "go" => Self::Go,
             "where" => Self::Where(number?),
+            "source" => Self::Source,
             _ => return None,
         })
     }
@@ -184,6 +187,7 @@ impl Command {
             Self::Locate => "locate",
             Self::Go => "go",
             Self::Where(_) => "where",
+            Self::Source => "source",
         }
     }
 
@@ -199,7 +203,8 @@ impl Command {
             | Self::Pause
             | Self::Subtitles
             | Self::Locate
-            | Self::Go => None,
+            | Self::Go
+            | Self::Source => None,
         }
     }
 }
@@ -863,9 +868,10 @@ mod tests {
     #[test]
     fn the_script_takes_every_command() {
         let script = PageKey::random().script();
-        for name in
-            ["watch", "unwatch", "toggle", "play", "pause", "seekBy", "seekTo", "rate", "subs", "locate", "go", "where"]
-        {
+        for name in [
+            "watch", "unwatch", "toggle", "play", "pause", "seekBy", "seekTo", "rate", "subs", "locate", "go", "where",
+            "source",
+        ] {
             assert_eq!(Command::parse(name, Some(1.0)).map(Command::name), Some(name));
             assert!(script.contains(&format!("case \"{name}\"")), "{name}");
         }

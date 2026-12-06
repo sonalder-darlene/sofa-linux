@@ -2,7 +2,7 @@
 //
 // The control bar over a page's video in full screen, laid out as KDE's TV apps lay out their controls over what
 // plays: the timeline with the times at its ends, under it back 10 seconds, play or pause, forward 10 seconds, and on
-// the right subtitles (when the video has tracks), speed, the pointer and the way out; the name of the button in
+// the right subtitles (when the video has tracks), speed, another player, the pointer and the way out; the name of the button in
 // focus under the row. It goes after five seconds without a key.
 //
 // The keys come from the window, not through the focus (key()): a page in full screen can take the focus at any
@@ -40,6 +40,7 @@ Item {
     // A command for the page's video; `value` is NaN when it has none.
     signal command(string cmd, real value)
     signal pointerRequested()
+    signal playInRequested()
     signal exitRequested()
 
     // Brings the bar up, or keeps it up five more seconds. When it comes up, the focus goes to play/pause, or to the
@@ -311,6 +312,12 @@ Item {
                     bar.show(false);
                 }
                 onClicked: bar.command("rate", bar.video.nextRate(rate))
+            }
+            BarButton {
+                objectName: "playIn"
+                icon.name: "applications-multimedia"
+                text: qsTr("Play in…")
+                onClicked: bar.playInRequested()
             }
             BarButton {
                 objectName: "pointer"

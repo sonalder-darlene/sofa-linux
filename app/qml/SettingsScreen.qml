@@ -204,6 +204,26 @@ BigscreenUI.ScrollablePage {
         });
     }
 
+    // Settings → Play in…: where "Play in…" sends videos. The players are looked up each time the row is read: one
+    // may be installed or removed while Sofa runs.
+    readonly property string videoPlayerName: {
+        const chosen = setting("video_player", revision);
+        const players = JSON.parse(Players.installed());
+        const player = players.find(p => p.id === chosen);
+        return player ? player.name : chosen === "ask" ? qsTr("Ask every time")
+             : players.length === 0 ? qsTr("No other video player is installed.") : qsTr("Not chosen yet");
+    }
+
+    function askVideoPlayer() {
+        const chosen = Session.value("video_player");
+        const options = JSON.parse(Players.installed()).map(p => ({ text: p.name, value: p.id }))
+                            .concat([{ text: qsTr("Ask every time"), value: "ask" }]);
+        choice.ask(qsTr("Play in…"), qsTr("The app videos are sent to."), options, value => {
+            Session.setValue("video_player", value);
+            revision++;
+        }, Math.max(0, options.findIndex(o => o.value === chosen)));
+    }
+
     function about() {
         const engine = JSON.parse(Session.engineInfo());
         choice.ask(qsTr("Sofa %1").arg(Core.version),
@@ -364,6 +384,29 @@ BigscreenUI.ScrollablePage {
             checked: screen.setting("back_goes_back", screen.revision) === "true"
             onToggled: {
                 Session.setValue("back_goes_back", checked ? "true" : "false");
+                screen.revision++;
+            }
+        }
+        BigscreenUI.ButtonDelegate {
+            id: playerRow
+            Layout.fillWidth: true
+            icon.name: "applications-multimedia"
+            text: qsTr("Play in…")
+            description: screen.videoPlayerName
+            onClicked: {
+                screen.lastRow = playerRow;
+                screen.askVideoPlayer();
+            }
+        }
+        BigscreenUI.SwitchDelegate {
+            id: alwaysElsewhereRow
+            Layout.fillWidth: true
+            icon.name: "media-playback-start"
+            text: qsTr("Always play in another app (experimental)")
+            description: qsTr("In fullscreen, videos go to the \"Play in…\" app instead of playing here. Protected and short videos stay here. How well it works depends on the app and the site.")
+            checked: screen.setting("force_external_player", screen.revision) === "true"
+            onToggled: {
+                Session.setValue("force_external_player", checked ? "true" : "false");
                 screen.revision++;
             }
         }

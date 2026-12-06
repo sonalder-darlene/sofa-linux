@@ -30,6 +30,7 @@ pub mod other_apps;
 pub mod page_look;
 pub mod page_rules;
 pub mod pin;
+pub mod players;
 pub mod popups;
 pub mod requests;
 pub mod settings;

@@ -14,6 +14,7 @@ use crate::background;
 use crate::dns;
 use crate::history_days;
 use crate::page_look;
+use crate::players;
 use crate::start::{self, Choice};
 
 /// The keys Settings keeps, with their defaults. The names match Sofa on Android, so a settings backup reads the same.
@@ -57,6 +58,11 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("back_goes_back", "false"),
     // Whether cookies, site storage, cache, history and the open tabs go each time Sofa closes (crate::clearing).
     ("clear_on_exit", "false"),
+    // The player "Play in…" sends videos to: a desktop entry of crate::players::KNOWN, "ask" (every time), or
+    // empty until one was chosen.
+    ("video_player", ""),
+    // Videos in full screen go to that player by themselves.
+    ("force_external_player", "false"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -190,12 +196,25 @@ fn check(key: &str, value: &str) -> Option<String> {
     let v = value.trim();
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
-        "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay"
-        | "most_visited" | "dark_pages" | "back_goes_back" | "clear_on_exit" | "auto_update_lists"
-        | "stronger_asked" | "list_updates_asked" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        "adblock"
+        | "dns_strict"
+        | "cookies"
+        | "block_3p_cookies"
+        | "send_gpc"
+        | "javascript"
+        | "autoplay"
+        | "most_visited"
+        | "dark_pages"
+        | "back_goes_back"
+        | "clear_on_exit"
+        | "auto_update_lists"
+        | "stronger_asked"
+        | "list_updates_asked"
+        | "force_external_player" => matches!(v, "true" | "false").then(|| v.to_owned()),
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
+        "video_player" => (v.is_empty() || v == players::ASK || players::KNOWN.contains(&v)).then(|| v.to_owned()),
         "open_at_start" => Some(Choice::from_id(v).id().to_owned()),
         // Kept as Sofa itself would write them: ids it doesn't know and repeats are gone.
         "menu_buttons" => (v.len() <= 1024).then(|| Arrangement::decode(MENU, v).encode()),
@@ -316,6 +335,11 @@ mod tests {
         }
         assert_eq!(history_days::from_stored(s.get("history_days")), history_days::DEFAULT);
         assert_eq!(s.get("history_days"), history_days::DEFAULT.to_string());
+        assert!(s.set("video_player", "mpv")?);
+        assert!(s.set("video_player", "ask")?);
+        assert!(!s.set("video_player", "evil")?);
+        assert_eq!(s.get("force_external_player"), "false");
+        assert!(s.set("force_external_player", "true")?);
         assert!(s.set("history_days", "-1")?);
         assert!(!s.set("history_days", "12")?);
         assert_eq!(s.get("history_days"), "-1");
