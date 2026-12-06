@@ -26,8 +26,8 @@ Source2:        %{url}/releases/download/v%{version}/%{name}-%{version}-bigscree
 # Where Qt WebEngine is built.
 ExclusiveArch:  %{qt6_qtwebengine_arches}
 
-BuildRequires:  cargo >= 1.87
-BuildRequires:  rust >= 1.87
+BuildRequires:  cargo >= 1.88
+BuildRequires:  rust >= 1.88
 BuildRequires:  cmake >= 3.22
 BuildRequires:  ninja-build
 BuildRequires:  gcc-c++

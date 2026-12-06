@@ -10,7 +10,7 @@ Vcs-Browser: https://github.com/sonalder-darlene/sofa-linux
 Build-Depends:
  debhelper-compat (= 13),
  appstream <!nocheck>,
- cargo (>= 1.87),
+ cargo (>= 1.88),
  cmake (>= 3.22),
  desktop-file-utils <!nocheck>,
  extra-cmake-modules (>= 6.14~),
@@ -30,7 +30,7 @@ Build-Depends:
  qt6-tools-dev (>= 6.11~),
  qt6-svg-dev (>= 6.11~),
  qt6-webengine-dev (>= 6.11~),
- rustc (>= 1.87),
+ rustc (>= 1.88),
 
 Package: sofa-tv-browser
 Architecture: amd64 arm64
