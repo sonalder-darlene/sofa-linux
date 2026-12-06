@@ -53,6 +53,11 @@ public:
     // it once no page uses it.
     Q_INVOKABLE QObject *newPrivateProfile();
     Q_INVOKABLE void endPrivateProfile(QObject *profile);
+    // A new profile kept on disk under `storageName`, set up like the first one: where browsing goes on once browsing
+    // data was cleared. The profile before it is handed to endSavedProfile() when no page uses it any more. Null for
+    // an empty name.
+    Q_INVOKABLE QObject *newSavedProfile(const QString &storageName);
+    Q_INVOKABLE void endSavedProfile(QObject *profile);
     // What every profile gets (the default one here, private ones when made): the request rules, the page script,
     // no third-party cookies, and the user agent of Chrome on Linux with the engine's own version.
     void setUpProfile(QQuickWebEngineProfile *profile);

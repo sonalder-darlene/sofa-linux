@@ -31,6 +31,8 @@ BigscreenUI.ScrollablePage {
     signal notify(string text)
     // The size of pages or Dark web pages changed.
     signal pageLookChanged()
+    // Clear browsing data now was confirmed.
+    signal clearRequested()
 
     title: qsTr("Settings")
     background: BigscreenUI.AmbientBackground {}
@@ -118,6 +120,19 @@ BigscreenUI.ScrollablePage {
         }, Math.max(0, sizes.findIndex(s => s.value === textZoom)));
     }
 
+    readonly property bool clearOnExit: setting("clear_on_exit", revision) === "true"
+
+    function askClearNow() {
+        choice.ask(qsTr("Clear browsing data now"),
+                   qsTr("Delete cookies, site storage, cache, history and saved site icons? Bookmarks and Quick access are kept. Open pages load again."),
+                   [{ text: qsTr("Clear"), value: true }, { text: qsTr("Cancel"), value: false }],
+                   clear => {
+            if (clear) {
+                screen.clearRequested();
+            }
+        }, 1);
+    }
+
     // Parental PIN: what it does and Choose a PIN while none is set; Change and Turn off once one is. Neither asks
     // for the PIN again: Settings were unlocked to get here.
     function askPin() {
@@ -182,7 +197,7 @@ BigscreenUI.ScrollablePage {
         const options = [
             { text: qsTr("Start page"), value: "home" },
             { text: qsTr("A web page"), detail: qsTr("The page you choose"), value: "page" },
-            { text: qsTr("Where I left off"), detail: qsTr("The tab that was in sight, if a page was. Never a private one."), value: "last" }
+            { text: qsTr("Where I left off"), detail: clearOnExit ? qsTr("Start page while \"Clear browsing data on exit\" is on") : qsTr("The tab that was in sight, if a page was. Never a private one."), value: "last" }
         ];
         choice.ask(qsTr("Open at start"), qsTr("What Sofa shows when it starts. Home in the menu always opens the start page."),
                    options, value => {
@@ -362,6 +377,28 @@ BigscreenUI.ScrollablePage {
             onClicked: {
                 screen.lastRow = historyRow;
                 screen.askHistory();
+            }
+        }
+        BigscreenUI.SwitchDelegate {
+            id: clearOnExitRow
+            Layout.fillWidth: true
+            icon.name: "edit-clear-history"
+            text: qsTr("Clear browsing data on exit")
+            description: qsTr("Cookies, site storage, cache, history and the open tabs")
+            checked: screen.clearOnExit
+            onToggled: {
+                Session.setValue("clear_on_exit", checked ? "true" : "false");
+                screen.revision++;
+            }
+        }
+        BigscreenUI.ButtonDelegate {
+            id: clearNowRow
+            Layout.fillWidth: true
+            icon.name: "edit-clear-all"
+            text: qsTr("Clear browsing data now")
+            onClicked: {
+                screen.lastRow = clearNowRow;
+                screen.askClearNow();
             }
         }
         SettingsRow {

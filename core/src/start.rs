@@ -48,10 +48,10 @@ pub fn address(choice: Choice, web_page: &str, last_page: &str) -> Option<String
 }
 
 /// What "Where I left off" keeps when Sofa closes: the page in sight (`None` while the start page shows). Nothing when
-/// another choice is made, or in private browsing.
+/// another choice is made, in private browsing, or while browsing data is cleared on exit.
 #[must_use]
-pub fn to_remember(choice: Choice, page_in_sight: Option<&str>, private: bool) -> String {
-    if choice != Choice::LastPage || private {
+pub fn to_remember(choice: Choice, page_in_sight: Option<&str>, private: bool, clear_on_exit: bool) -> String {
+    if choice != Choice::LastPage || private || clear_on_exit {
         return String::new();
     }
     page_in_sight.and_then(web_address).unwrap_or_default()
@@ -178,10 +178,11 @@ mod tests {
 
     #[test]
     fn where_i_left_off_remembers_only_what_it_should() {
-        assert_eq!(to_remember(Choice::LastPage, Some("https://example.com/a"), false), "https://example.com/a");
-        assert_eq!(to_remember(Choice::LastPage, Some("https://example.com/a"), true), "");
-        assert_eq!(to_remember(Choice::LastPage, None, false), "");
-        assert_eq!(to_remember(Choice::WebPage, Some("https://example.com/a"), false), "");
+        assert_eq!(to_remember(Choice::LastPage, Some("https://example.com/a"), false, false), "https://example.com/a");
+        assert_eq!(to_remember(Choice::LastPage, Some("https://example.com/a"), true, false), "");
+        assert_eq!(to_remember(Choice::LastPage, Some("https://example.com/a"), false, true), "");
+        assert_eq!(to_remember(Choice::LastPage, None, false, false), "");
+        assert_eq!(to_remember(Choice::WebPage, Some("https://example.com/a"), false, false), "");
         assert_eq!(address(Choice::LastPage, "", "https://example.com/a").as_deref(), Some("https://example.com/a"));
         assert_eq!(address(Choice::WebPage, "example.org", "").as_deref(), Some("https://example.org"));
         assert_eq!(address(Choice::StartPage, "example.org", "https://x.example"), None);

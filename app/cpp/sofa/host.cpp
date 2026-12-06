@@ -230,6 +230,24 @@ void Host::endPrivateProfile(QObject *profile)
     }
 }
 
+QObject *Host::newSavedProfile(const QString &storageName)
+{
+    if (storageName.isEmpty()) {
+        return nullptr;
+    }
+    auto *profile = new QQuickWebEngineProfile(storageName, this);
+    setUpProfile(profile);
+    return profile;
+}
+
+void Host::endSavedProfile(QObject *profile)
+{
+    // Only a profile this helper set up, and never a private one (those end through endPrivateProfile()).
+    if (auto *p = qobject_cast<QQuickWebEngineProfile *>(profile); p && m_profiles.contains(p) && !p->isOffTheRecord()) {
+        p->deleteLater();
+    }
+}
+
 void Host::mouse(QQuickItem *item, int kind, qreal x, qreal y)
 {
     if (!item || !item->window()) {

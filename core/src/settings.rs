@@ -50,6 +50,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("dark_pages", "false"),
     // Whether Back on a page goes to the page before it, when there is one, instead of opening the menu.
     ("back_goes_back", "false"),
+    // Whether cookies, site storage, cache, history and the open tabs go each time Sofa closes (crate::clearing).
+    ("clear_on_exit", "false"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -59,6 +61,8 @@ pub const SESSION: &[(&str, &str)] = &[
     // The engine version the "out of date" notice was last shown for, and when (seconds since 1970).
     ("engine_warned_version", ""),
     ("engine_warned_at", "0"),
+    // Which of the web engine's profiles is in use: it counts up each time browsing data is cleared (crate::clearing).
+    ("profile", "0"),
 ];
 
 /// One `key=value` file with a fixed set of keys.
@@ -182,7 +186,9 @@ fn check(key: &str, value: &str) -> Option<String> {
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
         "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay"
-        | "most_visited" | "dark_pages" | "back_goes_back" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        | "most_visited" | "dark_pages" | "back_goes_back" | "clear_on_exit" => {
+            matches!(v, "true" | "false").then(|| v.to_owned())
+        }
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
@@ -209,7 +215,7 @@ fn check(key: &str, value: &str) -> Option<String> {
         "engine_warned_at" | "last_fail" => v.parse::<u64>().ok().map(|n| n.to_string()),
         // The parental PIN's file (crate::pin): a salt and a hash as hex, and the wrong tries in a row.
         "salt" | "hash" => (v.len() <= 128 && v.bytes().all(|b| b.is_ascii_hexdigit())).then(|| v.to_ascii_lowercase()),
-        "fails" => v.parse::<u32>().ok().map(|n| n.to_string()),
+        "fails" | "profile" => v.parse::<u32>().ok().map(|n| n.to_string()),
         _ => None,
     }
 }
@@ -315,6 +321,14 @@ mod tests {
         assert!(session.set("engine_warned_at", "1795000000")?);
         assert!(!session.set("engine_warned_at", "-5")?);
         assert_eq!(session.get("engine_warned_at"), "1795000000");
+        assert_eq!(session.get("profile"), "0");
+        assert!(session.set("profile", "3")?);
+        assert!(!session.set("profile", "-1")?);
+        assert!(!session.set("profile", "3/..")?);
+        assert_eq!(session.get("profile"), "3");
+        assert_eq!(s.get("clear_on_exit"), "false");
+        assert!(s.set("clear_on_exit", "true")?);
+        assert!(!s.set("clear_on_exit", "on")?);
         Ok(())
     }
 

@@ -121,7 +121,8 @@ bool prepareEngine(QQmlApplicationEngine &engine, const QString &storageName, ru
     }
 
     // Named at construction (Qt 6.9 and newer): a profile renamed or switched to disk afterwards is on its way out.
-    auto *profile = new QQuickWebEngineProfile(storageName, &engine);
+    // The name is asked for only now that no other Sofa runs: asking removes the profiles a clearing left behind.
+    auto *profile = new QQuickWebEngineProfile(profileToOpen(storageName), &engine);
     host->setUpProfile(profile);
 
     engine.setInitialProperties(QVariantMap{

@@ -110,6 +110,16 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "isFlatpak"]
         fn is_flatpak(&self) -> bool;
+
+        /// Browsing data is being cleared: Sofa moves on to a new, empty web profile, and the page left off is
+        /// forgotten. Returns the new profile's storage name.
+        #[qinvokable]
+        #[cxx_name = "nextProfile"]
+        fn next_profile(self: Pin<&mut Self>) -> QString;
+        /// Removes the folders of the web profiles before the one in use, once nothing uses them.
+        #[qinvokable]
+        #[cxx_name = "removeOldProfiles"]
+        fn remove_old_profiles(&self);
     }
 
     extern "RustQt" {
@@ -162,10 +172,10 @@ use serde_json::{Value, json};
 use sofa_core::address::{self, SearchEngine};
 use sofa_core::settings::{KeyFile, SESSION, SETTINGS};
 use sofa_core::start::{self, Choice};
-use sofa_core::{engine_age, sites, tabs};
+use sofa_core::{clearing, engine_age, sites, tabs};
 
 use crate::reply::text;
-use crate::{paths, shell};
+use crate::{browsing_data, paths, shell};
 
 /// State behind [`qobject::Session`].
 #[derive(Debug)]
@@ -212,6 +222,11 @@ impl qobject::Session {
         }
         // "Where I left off" forgets its page when another choice is made.
         if taken && key == "open_at_start" && Choice::from_id(&value) != Choice::LastPage {
+            report(this.session.set("last_page", ""));
+        }
+        // Nothing of the session stays on disk while browsing data is cleared on exit.
+        if taken && key == "clear_on_exit" && value == "true" {
+            report(this.session.set("tabs", ""));
             report(this.session.set("last_page", ""));
         }
         if ad_block {
@@ -262,7 +277,10 @@ impl qobject::Session {
     fn save_tabs(self: Pin<&mut Self>, addresses: &QString, current: i32) {
         let addresses: Vec<String> = serde_json::from_str(&String::from(addresses)).unwrap_or_default();
         let encoded = tabs::encode(&addresses, usize::try_from(current).unwrap_or(0));
-        report(self.rust_mut().session.set("tabs", &encoded));
+        let mut this = self.rust_mut();
+        // No tabs come back after a run that clears browsing data on exit.
+        let kept = if this.settings.get("clear_on_exit") == "true" { "" } else { encoded.as_str() };
+        report(this.session.set("tabs", kept));
     }
 
     fn start_address(&self) -> QString {
@@ -275,7 +293,8 @@ impl qobject::Session {
         let mut this = self.rust_mut();
         let choice = Choice::from_id(this.settings.get("open_at_start"));
         let page = String::from(page);
-        let keep = start::to_remember(choice, (!page.is_empty()).then_some(page.as_str()), in_private);
+        let clear_on_exit = this.settings.get("clear_on_exit") == "true";
+        let keep = start::to_remember(choice, (!page.is_empty()).then_some(page.as_str()), in_private, clear_on_exit);
         report(this.session.set("last_page", &keep));
     }
 
@@ -347,6 +366,18 @@ impl qobject::Session {
 
     fn is_flatpak(&self) -> bool {
         paths::is_flatpak()
+    }
+
+    fn next_profile(self: Pin<&mut Self>) -> QString {
+        let mut this = self.rust_mut();
+        let next = clearing::next_generation(browsing_data::generation(&this.session));
+        report(this.session.set("profile", &next.to_string()));
+        report(this.session.set("last_page", ""));
+        QString::from(clearing::profile_name(crate::PROFILE_NAME, next).as_str())
+    }
+
+    fn remove_old_profiles(&self) {
+        browsing_data::remove_profiles(crate::PROFILE_NAME, Some(browsing_data::generation(&self.session)));
     }
 }
 

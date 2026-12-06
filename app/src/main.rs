@@ -2,6 +2,7 @@
 
 mod arrange_object;
 mod backdrop_object;
+mod browsing_data;
 mod core_object;
 mod dns_object;
 mod install;
@@ -32,8 +33,9 @@ use options::{Mode, Options};
 
 /// The reverse-DNS app ID: Wayland app ID, `.desktop` file name and data folder name.
 pub const APP_ID: &str = env!("SOFA_APP_ID");
-/// QtWebEngine's name for the profile that keeps cookies, cache and site data.
-const PROFILE_NAME: &str = "default";
+/// QtWebEngine's name for the profile that keeps cookies, cache and site data; the profiles that follow it after
+/// browsing data was cleared are counted up from this name.
+pub const PROFILE_NAME: &str = "default";
 const MAIN_QML: &str = "qrc:/qt/qml/Sofa/qml/Main.qml";
 const CHECK_QML: &str = "qrc:/qt/qml/Sofa/qml/Check.qml";
 /// The sites where ad blocking is off, in the config folder beside `settings.conf`.
@@ -123,6 +125,12 @@ fn run(options: &Options) -> ExitCode {
     }
 
     let code = app_ref.exec();
+    if matches!(options.mode, Mode::Browse) {
+        // The window, its pages and the web profile go with the QML engine. Only then can what "Clear browsing data
+        // on exit" promises be removed for good.
+        drop(engine);
+        browsing_data::at_exit(PROFILE_NAME);
+    }
     // Qt's exit codes are small; anything outside 0–255 is a failure all the same.
     u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
 }

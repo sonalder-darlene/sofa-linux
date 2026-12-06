@@ -17,7 +17,7 @@ struct RequestPolicy; // Rust type, see src/shell.rs
 // Sets up QtWebEngine; must run before the application object exists.
 void initWebEngine();
 
-// Creates the persistent web profile named `storageName`, routes every request through `policy` (in that profile and
+// Creates the persistent web profile named `storageName` (or the one counted up from it that is in use), routes every request through `policy` (in that profile and
 // in private ones), runs `pageScript` at the start of every frame of their pages in a world of its own, and hands
 // the profile, the Host helper and the start options to the QML root object as its initial properties. Returns false when another Sofa already runs and took the start address (this one then
 // quits).

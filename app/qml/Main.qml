@@ -439,6 +439,60 @@ T.ApplicationWindow {
         }
     }
 
+    // --- Clearing browsing data ------------------------------------------------------------------------------------
+
+    // Clear browsing data now (Settings): history goes, and browsing moves to a new, empty web profile, so cookies,
+    // site storage, the cache and saved site icons are gone at once. The tabs stay; their pages load again in the
+    // new profile when they are next shown. Private browsing keeps its own profile, which ends with it.
+    function clearBrowsingData() {
+        const fresh = host.newSavedProfile(Session.nextProfile());
+        if (!fresh) {
+            return;
+        }
+        Library.clearHistory();
+        for (const id of normalOrder.order()) {
+            const tab = tabs[id];
+            if (tab && tab.view) {
+                leaveFullScreen(tab.view);
+                dropPageRequest(tab.view);
+                tab.view.destroy();
+                tab.view = null;
+            }
+            if (tab) {
+                // Loading again is Sofa's doing, not a visit for the history just cleared.
+                tab.quiet = true;
+            }
+        }
+        for (const catcher of catchers.filter(c => c.profile === profile)) {
+            catcher.destroy();
+        }
+        endSaved.profiles = endSaved.profiles.concat([profile]);
+        endSaved.restart();
+        profile = fresh;
+        revision++;
+        notify(qsTr("Browsing data cleared"));
+    }
+
+    // A cleared profile goes once its pages are gone; its folders are removed a little after that, when the engine
+    // has let go of them (and again when Sofa closes or starts, should that be too early).
+    Timer {
+        id: endSaved
+        property var profiles: []
+        interval: 500
+        onTriggered: {
+            for (const old of profiles) {
+                root.host.endSavedProfile(old);
+            }
+            profiles = [];
+            removeCleared.restart();
+        }
+    }
+    Timer {
+        id: removeCleared
+        interval: 5000
+        onTriggered: Session.removeOldProfiles()
+    }
+
     // --- Screens and keys -----------------------------------------------------------------------------------------
 
     function openScreen(name) {
@@ -1237,6 +1291,7 @@ T.ApplicationWindow {
         focus: visible
         pinPad: pinPad
         onPageLookChanged: root.readPageLook()
+        onClearRequested: root.clearBrowsingData()
         onNotify: text => root.notify(text)
         onChooseEngine: {
             root.openScreen("setup");

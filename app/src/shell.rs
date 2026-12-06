@@ -20,7 +20,7 @@ pub mod ffi {
         #[cxx_name = "initWebEngine"]
         fn init_web_engine();
 
-        /// Creates the persistent profile, routes its requests through `policy`, runs `page_script` in every frame
+        /// Creates the persistent profile (`storage_name`, or the one counted up from it that is in use), routes its requests through `policy`, runs `page_script` in every frame
         /// of its pages (and of private ones), and passes the profile and the start options to the QML root object.
         /// False when a Sofa already running took `start_url` instead.
         #[namespace = "sofa"]
@@ -94,7 +94,17 @@ pub mod ffi {
         #[namespace = "sofa"]
         #[cxx_name = "shouldBlock"]
         fn should_block(self: &RequestPolicy, url: &[u8], first_party: &[u8], kind: ResourceKind) -> bool;
+
+        /// The storage name of the web profile to open, `base` or one counted up from it. Asked once this Sofa
+        /// knows it is the only one running: what clearing browsing data left behind is removed first.
+        #[namespace = "sofa"]
+        #[cxx_name = "profileToOpen"]
+        fn profile_to_open(base: &QString) -> QString;
     }
+}
+
+fn profile_to_open(base: &ffi::QString) -> ffi::QString {
+    ffi::QString::from(crate::browsing_data::at_start(&String::from(base)).as_str())
 }
 
 /// [`requests::RequestPolicy`] as the C++ side sees it.

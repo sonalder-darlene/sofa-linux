@@ -12,6 +12,7 @@ pub mod arrangement;
 pub(crate) mod authority;
 pub mod background;
 pub mod bookmark_file;
+pub mod clearing;
 pub mod dns;
 pub mod dns_message;
 pub mod dns_providers;
