@@ -10,7 +10,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
-import "words.js" as Words
 
 ArrangeEditor {
     id: page
@@ -31,7 +30,7 @@ ArrangeEditor {
     previewTitle: qsTr("Your start page")
 
     function linesLabel(n) {
-        return Words.count(n, qsTr("%n row, up to %1 bookmarks"), qsTr("%n rows, up to %1 bookmarks")).arg(n * home.perRow);
+        return qsTr("%n row(s), up to %1 bookmarks", "", n).arg(n * home.perRow);
     }
 
     function start() {

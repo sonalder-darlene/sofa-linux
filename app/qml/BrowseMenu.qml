@@ -324,14 +324,15 @@ FocusScope {
                 MenuButton {
                     objectName: "home"
                     icon.name: menu.appMode ? "window-close" : "go-home"
+                    //: A menu button: the start page
                     text: menu.appMode ? qsTr("Close app") : qsTr("Home")
                     slotLabel: qsTr("Home")
                     slotIcon: "go-home"
                 }
-                MenuButton { objectName: "watch"; icon.name: "media-playback-start"; text: qsTr("Watch"); available: menu.webPage }
+                MenuButton { objectName: "watch"; icon.name: "media-playback-start"; text: qsTr("Watch", "menu button: the video on this page in full screen"); available: menu.webPage }
                 MenuButton { objectName: "playIn"; slot: "play_in"; icon.name: "applications-multimedia"; text: qsTr("Play in…"); available: menu.webPage }
-                MenuButton { objectName: "back"; icon.name: "go-previous"; text: qsTr("Back"); available: menu.canGoBack }
-                MenuButton { objectName: "forward"; icon.name: "go-next"; text: qsTr("Forward"); available: menu.canGoForward }
+                MenuButton { objectName: "back"; icon.name: "go-previous"; text: qsTr("Back", "menu button: the page before this one"); available: menu.canGoBack }
+                MenuButton { objectName: "forward"; icon.name: "go-next"; text: qsTr("Forward", "menu button: the page after this one"); available: menu.canGoForward }
                 MenuButton {
                     objectName: "reload"
                     slotLabel: qsTr("Reload")
@@ -343,6 +344,7 @@ FocusScope {
                 MenuButton {
                     objectName: "bookmark"
                     inApp: false
+                    //: A menu button: to bookmark this page (a verb)
                     slotLabel: qsTr("Bookmark")
                     slotIcon: "non-starred-symbolic"
                     icon.name: menu.bookmarked ? "starred-symbolic" : "non-starred-symbolic"
@@ -382,6 +384,7 @@ FocusScope {
                 MenuButton { objectName: "scroll"; icon.name: "transform-browse"; text: qsTr("Scroll mode"); available: menu.webPage }
                 MenuButton {
                     objectName: "pointer"
+                    //: The on-screen mouse pointer the arrows move
                     slotLabel: qsTr("Pointer")
                     slotIcon: "input-mouse"
                     icon.name: menu.pointerOn ? "input-mouse" : "input-keyboard"
@@ -395,6 +398,7 @@ FocusScope {
                     slotLabel: qsTr("Zoom")
                     slotIcon: "zoom-in"
                     icon.name: "zoom-out"
+                    //: A menu button: the page shown smaller (zoom)
                     text: qsTr("Smaller")
                 }
                 MenuButton {
@@ -403,7 +407,7 @@ FocusScope {
                     icon.name: "zoom-original"
                     text: qsTr("Zoom %1 %: press to reset").arg(Math.round(menu.zoom * 100))
                 }
-                MenuButton { objectName: "zoomIn"; slot: "zoom"; icon.name: "zoom-in"; text: qsTr("Larger") }
+                MenuButton { objectName: "zoomIn"; slot: "zoom"; icon.name: "zoom-in"; text: qsTr("Larger", "menu button: zoom in") }
                 MenuButton { objectName: "settings"; inApp: false; icon.name: "settings-configure"; text: qsTr("Settings") }
             }
         }

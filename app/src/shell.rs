@@ -64,6 +64,14 @@ pub mod ffi {
         #[namespace = "sofa"]
         #[cxx_name = "platformName"]
         fn platform_name() -> QString;
+
+        include!("sofa/translations.h");
+
+        /// Installs the catalogues for the system's language (English plural forms always). After the application
+        /// object exists, before the QML is loaded.
+        #[namespace = "sofa"]
+        #[cxx_name = "installTranslations"]
+        fn install_translations();
     }
 
     /// What a request is for. The C++ side maps Qt's resource types onto these.

@@ -36,6 +36,7 @@ makedepends=(
   ki18n
   lld
   ninja
+  qt6-tools
   rust
 )
 checkdepends=(

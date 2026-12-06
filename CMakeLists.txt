@@ -27,7 +27,7 @@ set(SOFA_VENDOR_DIR "" CACHE PATH "A folder of vendored crates (cargo vendor) to
 include(GNUInstallDirs)
 
 # Fail here, with package names, rather than deep inside Cargo.
-find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Network Qml Quick WebEngineQuick Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Network Qml Quick WebEngineQuick Svg LinguistTools)
 # The settings backup's password protection (PBKDF2, AES-GCM) comes from the system's libcrypto.
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 # Qt 6.11 is what Plasma Bigscreen and KDE's TV components build on; older web engines also miss a year of fixes.
@@ -117,6 +117,7 @@ endif()
 file(RELATIVE_PATH _sofa_private_qml_from_bin "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/${SOFA_BINARY}/qml")
 set(_cargo_env
     "QMAKE=${_qmake}"
+    "SOFA_LRELEASE=$<TARGET_FILE:Qt6::lrelease>"
     "SOFA_APP_ID=${SOFA_APP_ID}"
     "SOFA_PRIVATE_QML_DIR=${_sofa_private_qml_from_bin}"
     "CARGO_TARGET_DIR=${_cargo_target_dir}")

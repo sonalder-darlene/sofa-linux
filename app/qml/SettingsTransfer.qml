@@ -9,7 +9,6 @@
 import QtQuick
 import QtQuick.Dialogs
 import Sofa
-import "words.js" as Words
 
 QtObject {
     id: transfer
@@ -39,7 +38,7 @@ QtObject {
         text.ask({
             title: qsTr("Export settings"),
             message: qsTr("Choose a password for the file. The file can only be imported with it, and Sofa can't find it again if it is forgotten. Your PIN, history and cookies are never in the file."),
-            placeholder: qsTr("Password, at least %1 characters").arg(minPassword),
+            placeholder: qsTr("Password, at least %n characters", "", minPassword),
             saveText: qsTr("Export"),
             extraText: qsTr("No password"),
             extraValue: noPassword,
@@ -49,7 +48,7 @@ QtObject {
             const password = typed === noPassword ? "" : typed;
             const problem = Backup.save(password);
             if (problem === "short") {
-                return qsTr("The password needs at least %1 characters.").arg(minPassword);
+                return qsTr("The password needs at least %n characters.", "", minPassword);
             }
             if (password !== "") {
                 transfer.say(qsTr("Encrypting…"));
@@ -90,12 +89,17 @@ QtObject {
             saveText: qsTr("Import"),
             address: true
         }, typed => {
+            // Nothing typed (the field starts with "https://"): asked here, in words about settings files.
+            const bare = typed.trim();
+            if (bare === "" || bare === "https://") {
+                return qsTr("Type the address of a settings file.");
+            }
             const problem = fetcher.start(typed);
             if (problem === "") {
                 transfer.say(qsTr("Getting the file…"));
                 return "";
             }
-            return problem.startsWith("Type the address") ? qsTr("Type the address of a settings file.") : problem;
+            return problem;
         });
     }
 
@@ -149,7 +153,9 @@ QtObject {
 
     function confirm(r) {
         const from = [];
+        //: %1 is the version that saved the file, as written in it, such as "0.1.0 for Linux"
         if (r.app) from.push(qsTr("From Sofa %1").arg(r.app));
+        //: After "From Sofa 0.1.0, ": %1 is the date the file was saved
         if (r.saved > 0) from.push(qsTr("saved %1").arg(new Date(r.saved).toLocaleDateString(Qt.locale(), Locale.ShortFormat)));
         const message = [from.join(", "),
                          qsTr("Your settings become the file's. Its filter lists, allowed sites, Quick access, bookmarks and web apps are added to yours; nothing is removed. Your PIN, history and cookies stay as they are.")]
@@ -182,11 +188,10 @@ QtObject {
         }
         transfer.restored();
         const lines = [qsTr("Settings imported.")];
-        if (r.bookmarks > 0) lines.push(Words.count(r.bookmarks, qsTr("Added %n bookmark."), qsTr("Added %n bookmarks.")));
-        if (r.tiles > 0) lines.push(Words.count(r.tiles, qsTr("Added %n site to Quick access."), qsTr("Added %n sites to Quick access.")));
-        if (r.apps > 0) lines.push(Words.count(r.apps, qsTr("Added %n web app."), qsTr("Added %n web apps.")));
-        if (r.leftOut > 0) lines.push(Words.count(r.leftOut, qsTr("%n setting was left out: this computer or this version of Sofa can't use it."),
-                                                  qsTr("%n settings were left out: this computer or this version of Sofa can't use them.")));
+        if (r.bookmarks > 0) lines.push(qsTr("Added %n bookmark(s).", "", r.bookmarks));
+        if (r.tiles > 0) lines.push(qsTr("Added %n site(s) to Quick access.", "", r.tiles));
+        if (r.apps > 0) lines.push(qsTr("Added %n web app(s).", "", r.apps));
+        if (r.leftOut > 0) lines.push(qsTr("%n settings were left out: this computer or this version of Sofa can't use them.", "", r.leftOut));
         if (r.listsOn) lines.push(qsTr("Filter lists that are now on download in the background."));
         choice.tell(qsTr("Import settings"), lines.join(" "));
     }

@@ -10,7 +10,7 @@
       forAll = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # CXX-Qt finds every Qt module through one qmake, but on Nix each module has its own store path: this joins them.
-      qtEnv = pkgs: pkgs.qt6.env "sofa-qt" (with pkgs.qt6; [ qtdeclarative qtwebengine qtsvg qtwayland ]);
+      qtEnv = pkgs: pkgs.qt6.env "sofa-qt" (with pkgs.qt6; [ qtdeclarative qtwebengine qtsvg qtwayland qttools ]);
       # lld (which CXX-Qt picks, see below) is not wrapped by Nix, so it is told where Qt, the C++ library, SQLite and
       # libcrypto are.
       rpathFlags = pkgs:
@@ -41,7 +41,7 @@
         src = lib.fileset.toSource {
           root = ./.;
           fileset = lib.fileset.unions [
-            ./APP_ID ./Cargo.toml ./Cargo.lock ./CMakeLists.txt ./core ./app ./data ./doc ./tests
+            ./APP_ID ./Cargo.toml ./Cargo.lock ./CMakeLists.txt ./core ./app ./data ./doc ./tests ./translations
             # Shown in About.
             ./LICENSE ./NOTICE.md
           ];
@@ -54,6 +54,8 @@
           lld
           rustPlatform.cargoSetupHook
           qt6.wrapQtAppsHook
+          # lrelease, for the translations built into the program.
+          qt6.qttools
         ];
         buildInputs = with pkgs; [
           qt6.qtbase qt6.qtdeclarative qt6.qtwebengine qt6.qtsvg qt6.qtwayland sqlite openssl

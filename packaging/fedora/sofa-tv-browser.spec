@@ -46,6 +46,7 @@ BuildRequires:  cmake(Qt6Quick)
 BuildRequires:  cmake(Qt6QuickControls2)
 BuildRequires:  cmake(Qt6Svg)
 BuildRequires:  cmake(Qt6WebEngineQuick)
+BuildRequires:  cmake(Qt6LinguistTools)
 # For the bundled bigscreen-ui.
 BuildRequires:  extra-cmake-modules
 BuildRequires:  gettext

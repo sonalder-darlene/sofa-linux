@@ -11,7 +11,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
-import "words.js" as Words
 
 BigscreenUI.Page {
     id: page
@@ -98,6 +97,7 @@ BigscreenUI.Page {
         adblock: { icon: adBlock ? "security-high" : "security-low", name: qsTr("Ad blocker"),
                    label: adBlock ? qsTr("Ad blocking on") : qsTr("Ad blocking off") },
         settings: { icon: "settings-configure", name: qsTr("Settings"), label: qsTr("Settings") },
+        //: A start page button: closes Sofa
         exit: { icon: "window-close-symbolic", name: qsTr("Exit Sofa"), label: qsTr("Exit") }
     })
 
@@ -183,10 +183,10 @@ BigscreenUI.Page {
         }
         const parts = [];
         if (folders > 0) {
-            parts.push(Words.count(folders, qsTr("%n folder"), qsTr("%n folders")));
+            parts.push(qsTr("%n folder(s)", "", folders));
         }
         if (bookmarks > 0) {
-            parts.push(Words.count(bookmarks, qsTr("%n bookmark"), qsTr("%n bookmarks")));
+            parts.push(qsTr("%n bookmark(s)", "", bookmarks));
         }
         return parts.join(", ");
     }

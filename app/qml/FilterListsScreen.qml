@@ -9,7 +9,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
-import "words.js" as Words
 
 BigscreenUI.ScrollablePage {
     id: screen
@@ -65,25 +64,25 @@ BigscreenUI.ScrollablePage {
     }
 
     function rulesText(n) {
-        return Words.count(n, qsTr("%n rule"), qsTr("%n rules"));
+        return qsTr("%n rule(s)", "", n);
     }
 
     // How long ago `then` was (milliseconds since 1970), in words that follow "Updated".
     function ago(then) {
         const minutes = Math.floor((Date.now() - then) / 60000);
         if (minutes < 60) {
-            return Words.count(Math.max(1, minutes), qsTr("%n minute ago"), qsTr("%n minutes ago"));
+            return qsTr("%n minute(s) ago", "", Math.max(1, minutes));
         }
         const hours = Math.floor(minutes / 60);
         if (hours < 24) {
-            return Words.count(hours, qsTr("%n hour ago"), qsTr("%n hours ago"));
+            return qsTr("%n hour(s) ago", "", hours);
         }
         const days = Math.floor(hours / 24);
         if (days === 1) {
             return qsTr("yesterday");
         }
         if (days < 7) {
-            return Words.count(days, qsTr("%n day ago"), qsTr("%n days ago"));
+            return qsTr("%n day(s) ago", "", days);
         }
         return qsTr("on %1").arg(new Date(then).toLocaleDateString(Qt.locale(), Locale.ShortFormat));
     }

@@ -6,7 +6,6 @@
 
 import QtQuick
 import Sofa
-import "words.js" as Words
 
 Item {
     id: watch
@@ -29,7 +28,7 @@ Item {
         const first = lists[0];
         if (purpose === "all") {
             return failed.length === 0 ? qsTr("Lists updated")
-                 : Words.count(failed.length, qsTr("%n list could not be updated"), qsTr("%n lists could not be updated"));
+                 : qsTr("%n list(s) could not be updated", "", failed.length);
         }
         if (purpose === "stronger") {
             return failed.length > 0 ? qsTr("List update failed. %1").arg(failed[0].error) : "";
@@ -43,14 +42,14 @@ Item {
         }
         if (purpose === "siteAdd") {
             return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(first.error)
-                 : Words.count(first.rules, qsTr("%1 added: %n site"), qsTr("%1 added: %n sites")).arg(first.name);
+                 : qsTr("%1 added: %n site(s)", "", first.rules).arg(first.name);
         }
         if (purpose === "add") {
             return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(first.error)
-                 : Words.count(first.rules, qsTr("%1 added: %n rule"), qsTr("%1 added: %n rules")).arg(first.name);
+                 : qsTr("%1 added: %n rule(s)", "", first.rules).arg(first.name);
         }
         return first.error !== "" ? qsTr("List update failed. %1").arg(first.error)
-             : Words.count(first.rules, qsTr("%1 updated: %n rule"), qsTr("%1 updated: %n rules")).arg(first.name);
+             : qsTr("%1 updated: %n rule(s)", "", first.rules).arg(first.name);
     }
 
     onWindowShownChanged: if (windowShown) check()

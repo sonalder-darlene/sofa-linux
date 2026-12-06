@@ -113,10 +113,10 @@ cd sofa-linux
 | `./sofa.sh check` | Prints the Qt and engine versions and which video formats this build plays |
 
 **Needs:** Qt 6.11 or newer with Qt WebEngine, KDE's Kirigami and
-[bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui) (KDE's components for TV apps), SQLite, OpenSSL's libcrypto, Rust, CMake,
-pkg-config and lld. Where the distribution has no bigscreen-ui package, the build fetches its release and builds it
-with Sofa, into a folder only Sofa uses (it then needs git and KDE's extra-cmake-modules, KI18n, KColorScheme and
-KCoreAddons, which `./sofa.sh deps` lists). That is
+[bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui) (KDE's components for TV apps), SQLite, OpenSSL's
+libcrypto, Rust, CMake, pkg-config, lld and Qt's translation tools (lrelease). Where the distribution has no
+bigscreen-ui package, the build fetches its release and builds it with Sofa, into a folder only Sofa uses (it then
+needs git and KDE's extra-cmake-modules, KI18n, KColorScheme and KCoreAddons, which `./sofa.sh deps` lists). That is
 Arch, openSUSE Tumbleweed, Fedora 44 or newer and Debian testing today. On a distribution with an older Qt (Debian 13,
 Ubuntu 26.04, Fedora 43), `./sofa.sh deps` says so: use Nix or the Flatpak there.
 
@@ -178,6 +178,10 @@ the Wayland app ID and the data folder (`~/.local/share/<app ID>`).
 For development, `SOFA_BLOCK_HOSTS=example.com,example.org sofa-tv-browser` blocks those hosts and everything
 under them, to see the request filter at work. The built-in filter lists are in [`data/filters/`](data/filters/);
 `data/filters/update.sh` refreshes them before a release.
+
+**Translations**: Sofa's texts are marked for Qt's translation tools and shown in the system's language when
+[`translations/`](translations/) has a catalogue for it (`sofa_<language>.ts`, built into the program). There is none
+yet; `translations/update.sh` brings the catalogues up to date with the source and says how to start a new one.
 
 Sofa is made with the help of an AI assistant (Claude), as the Android app is. Every change is built and tested
 before it goes in.

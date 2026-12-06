@@ -287,6 +287,7 @@ Item {
             BigscreenUI.Label {
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 4
                 horizontalAlignment: Text.AlignRight
+                //: In place of the length of a live video
                 text: !bar.video ? "" : bar.duration > 0 ? bar.video.timeLabel(bar.duration) : qsTr("LIVE")
                 type: BigscreenUI.Label.Heading
                 color: Kirigami.Theme.disabledTextColor
@@ -391,6 +392,7 @@ Item {
             BarButton {
                 objectName: "pointer"
                 icon.name: "input-mouse"
+                //: A button: the on-screen mouse pointer, to use the video's own controls
                 text: qsTr("Pointer")
                 onClicked: bar.pointerRequested()
             }

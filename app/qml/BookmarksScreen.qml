@@ -12,7 +12,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
-import "words.js" as Words
 
 BigscreenUI.Page {
     id: screen
@@ -69,8 +68,8 @@ BigscreenUI.Page {
             return qsTr("Empty");
         }
         const parts = [];
-        if (folders > 0) parts.push(Words.count(folders, qsTr("%n folder"), qsTr("%n folders")));
-        if (bookmarks > 0) parts.push(Words.count(bookmarks, qsTr("%n bookmark"), qsTr("%n bookmarks")));
+        if (folders > 0) parts.push(qsTr("%n folder(s)", "", folders));
+        if (bookmarks > 0) parts.push(qsTr("%n bookmark(s)", "", bookmarks));
         return parts.join(", ");
     }
 
@@ -291,11 +290,12 @@ BigscreenUI.Page {
             choice.tell(qsTr("Nothing imported"), why[r.error] || why.failed);
             return;
         }
-        const lines = [r.added > 0 ? (r.folders > 0 ? Words.count(r.added, qsTr("Added %n bookmark"), qsTr("Added %n bookmarks")) + " " + Words.count(r.folders, qsTr("in %n folder."), qsTr("in %n folders."))
-                                                    : Words.count(r.added, qsTr("Added %n bookmark."), qsTr("Added %n bookmarks.")))
+        //: Followed by "in 3 folders." when the bookmarks came in folders
+        const lines = [r.added > 0 ? (r.folders > 0 ? qsTr("Added %n bookmark(s)", "", r.added) + " " + qsTr("in %n folder(s).", "", r.folders)
+                                                    : qsTr("Added %n bookmark(s).", "", r.added))
                                    : qsTr("No new bookmarks.")];
-        if (r.already > 0) lines.push(Words.count(r.already, qsTr("%n was already there."), qsTr("%n were already there.")));
-        if (r.skipped > 0) lines.push(Words.count(r.skipped, qsTr("%n link was left out: Sofa keeps web addresses only."), qsTr("%n links were left out: Sofa keeps web addresses only.")));
+        if (r.already > 0) lines.push(qsTr("%n were already there.", "", r.already));
+        if (r.skipped > 0) lines.push(qsTr("%n links were left out: Sofa keeps web addresses only.", "", r.skipped));
         choice.tell(qsTr("Import done"), lines.join("\n"));
         load(folderId, -1);
     }
@@ -307,7 +307,7 @@ BigscreenUI.Page {
             return;
         }
         choice.tell(qsTr("Bookmarks exported"),
-                    Words.count(r.count, qsTr("%n bookmark saved as %1 in %2."), qsTr("%n bookmarks saved as %1 in %2.")).arg(r.name).arg(r.folder));
+                    qsTr("%n bookmark(s) saved as %1 in %2.", "", r.count).arg(r.name).arg(r.folder));
     }
 
     function askDeleteAll() {

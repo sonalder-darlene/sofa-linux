@@ -9,7 +9,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
-import "words.js" as Words
 
 BigscreenUI.ScrollablePage {
     id: screen
@@ -63,25 +62,25 @@ BigscreenUI.ScrollablePage {
     }
 
     function sitesText(n) {
-        return Words.count(n, qsTr("%n site"), qsTr("%n sites"));
+        return qsTr("%n site(s)", "", n);
     }
 
     // How long ago `then` was (milliseconds since 1970), in words that follow "Updated".
     function ago(then) {
         const minutes = Math.floor((Date.now() - then) / 60000);
         if (minutes < 60) {
-            return Words.count(Math.max(1, minutes), qsTr("%n minute ago"), qsTr("%n minutes ago"));
+            return qsTr("%n minute(s) ago", "", Math.max(1, minutes));
         }
         const hours = Math.floor(minutes / 60);
         if (hours < 24) {
-            return Words.count(hours, qsTr("%n hour ago"), qsTr("%n hours ago"));
+            return qsTr("%n hour(s) ago", "", hours);
         }
         const days = Math.floor(hours / 24);
         if (days === 1) {
             return qsTr("yesterday");
         }
         if (days < 7) {
-            return Words.count(days, qsTr("%n day ago"), qsTr("%n days ago"));
+            return qsTr("%n day(s) ago", "", days);
         }
         return qsTr("on %1").arg(new Date(then).toLocaleDateString(Qt.locale(), Locale.ShortFormat));
     }
@@ -338,7 +337,7 @@ BigscreenUI.ScrollablePage {
             visible: screen.allowed.length > 0
             icon.name: "dialog-ok"
             text: qsTr("Allowed sites")
-            description: Words.count(screen.allowed.length, qsTr("%n site you let through"), qsTr("%n sites you let through"))
+            description: qsTr("%n site(s) you let through", "", screen.allowed.length)
             onActiveFocusChanged: if (activeFocus) screen.lastKey = "allowed"
             onClicked: screen.askAllowed()
         }

@@ -22,6 +22,8 @@ mod paths;
 mod players_object;
 mod pointer_object;
 mod popup_object;
+#[cfg(test)]
+mod qml_texts;
 mod reply;
 mod resume_object;
 mod session_object;
@@ -107,6 +109,8 @@ fn run(options: &Options) -> ExitCode {
     // a launcher, a window and a single-instance name of its own.
     let desktop_id = web_app.map_or_else(|| APP_ID.to_owned(), |a| a.id.desktop_id(APP_ID));
     QGuiApplication::set_desktop_file_name(&QString::from(desktop_id.as_str()));
+
+    shell::ffi::install_translations();
 
     if options.mode == Mode::Fetch {
         return fetch_and_report(options.start.as_deref().unwrap_or_default(), app_ref);

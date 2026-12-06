@@ -8,7 +8,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
-import "words.js" as Words
 
 BigscreenUI.ScrollablePage {
     id: screen
@@ -71,7 +70,7 @@ BigscreenUI.ScrollablePage {
 
     // What a row says about an order of things: how many are hidden, else whether it is the user's own.
     function orderValue(info) {
-        return info.hidden > 0 ? Words.count(info.hidden, qsTr("%n hidden"), qsTr("%n hidden"))
+        return info.hidden > 0 ? qsTr("%n hidden", "", info.hidden)
              : info.isDefault ? qsTr("Default") : qsTr("Your order");
     }
 
@@ -486,7 +485,7 @@ BigscreenUI.ScrollablePage {
             Layout.fillWidth: true
             icon.name: "view-list-details"
             text: qsTr("Filter lists")
-            description: Words.count(screen.filterLists.rules, qsTr("%n rule"), qsTr("%n rules"))
+            description: qsTr("%n rule(s)", "", screen.filterLists.rules)
             onClicked: {
                 screen.lastRow = listsRow;
                 screen.openLists();
