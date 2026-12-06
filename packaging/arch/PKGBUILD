@@ -14,13 +14,14 @@ url='https://github.com/sonalder-darlene/sofa-linux'
 # icon's glyph and the bundled bigscreen-ui.
 license=(GPL-3.0-only Apache-2.0 LGPL-2.0-or-later MIT MPL-2.0 Unicode-3.0 Zlib)
 depends=(
-  gcc-libs
   glibc
   hicolor-icon-theme
   kcolorscheme
   kconfig
   kcoreaddons
   kirigami
+  libgcc
+  libstdc++
   'qt6-base>=6.11'
   qt6-declarative
   qt6-svg
