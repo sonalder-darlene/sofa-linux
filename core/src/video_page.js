@@ -79,8 +79,50 @@
     hideStyle.textContent = "video::-webkit-media-controls{display:none!important}";
     (document.head || document.documentElement).appendChild(hideStyle);
   };
+  // Video info's frame rate: the media times of the frames shown, about 5.5 s of them, once per watch. A time going
+  // backwards or jumping (a seek, an ad, a new source) starts over.
+  let sampler = null;
+  const sample = v => {
+    if (sampler) sampler.stop = true;
+    sampler = null;
+    if (!v.requestVideoFrameCallback) return;
+    const s = { stop: false, done: false, times: [], video: v };
+    sampler = s;
+    const onFrame = (now, meta) => {
+      if (s.stop) return;
+      const t = meta.mediaTime, last = s.times[s.times.length - 1];
+      if (last !== undefined && (t <= last || t - last > 1)) s.times = [];
+      s.times.push(t);
+      if (s.times.length >= 100 && t - s.times[0] >= 5.5) { s.done = true; return; }
+      v.requestVideoFrameCallback(onFrame);
+    };
+    v.requestVideoFrameCallback(onFrame);
+  };
+
+  // Video info: whether the engine decodes the common codecs in hardware at the video's size. The page doesn't
+  // expose the stream's codec, so each is asked for; the answers come later and are kept per size.
+  const codecTypes = h => h > 1080
+    ? [["H.264", 'video/mp4; codecs="avc1.640033"'], ["VP9", 'video/webm; codecs="vp09.00.51.08"'],
+       ["AV1", 'video/mp4; codecs="av01.0.12M.08"'], ["HEVC", 'video/mp4; codecs="hvc1.1.6.L153.90"']]
+    : [["H.264", 'video/mp4; codecs="avc1.640028"'], ["VP9", 'video/webm; codecs="vp09.00.40.08"'],
+       ["AV1", 'video/mp4; codecs="av01.0.08M.08"'], ["HEVC", 'video/mp4; codecs="hvc1.1.6.L120.90"']];
+  const support = new Map();
+  const decoders = (w, h) => {
+    const k = w + "x" + h;
+    if (support.has(k)) return support.get(k);
+    support.set(k, "");
+    if (!navigator.mediaCapabilities) return "";
+    Promise.all(codecTypes(h).map(([n, type]) => navigator.mediaCapabilities.decodingInfo({ type: "media-source",
+      video: { contentType: type, width: w, height: h, bitrate: 8000000, framerate: 30 } })
+      .then(r => n + ":" + flag(r.supported) + ":" + flag(r.powerEfficient), () => "")))
+      .then(list => support.set(k, list.filter(Boolean).join(";")));
+    return "";
+  };
+
   const unwatch = () => {
     if (!watched) return;
+    if (sampler) sampler.stop = true;
+    sampler = null;
     events.forEach(e => watched.removeEventListener(e, onEvent));
     setOwnControls(true);
     watched = null;
@@ -90,6 +132,7 @@
     unwatch();
     watched = v;
     setOwnControls(false);
+    sample(v);
     events.forEach(e => v.addEventListener(e, onEvent));
     report(true);
   };
@@ -181,6 +224,19 @@
         const v = largest();
         if (!v) return "";
         return [flag(!!v.mediaKeys), v.currentTime || 0, area(v), v.currentSrc || v.src || ""].join(",");
+      }
+      // Video info: the watched video, else this frame's largest: how much of the frame it covers, the size of its
+      // picture, the frames decoded and dropped so far, the page's pixel ratio, screen and viewport, the video's
+      // width on the page, the codecs' hardware decoding at its size, and its frame times once there are enough.
+      case "info": {
+        const v = watched && watched.isConnected ? watched : largest();
+        if (!v) return "";
+        const w = v.videoWidth || 0, h = v.videoHeight || 0;
+        const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+        const times = sampler && sampler.video === v && sampler.done ? sampler.times.join(";") : "";
+        return [area(v), w, h, q ? q.totalVideoFrames : -1, q ? q.droppedVideoFrames : -1, devicePixelRatio || 1,
+          screen.width, screen.height, innerWidth, Math.round(v.getBoundingClientRect().width),
+          w && h ? decoders(w, h) : "", times].join(",");
       }
       // Where the frame inside this one of that index is, for Watch's press: its content's left and top.
       case "where": {

@@ -41,3 +41,4 @@ pub mod stand_in;
 pub mod start;
 pub mod tabs;
 pub mod video;
+pub mod video_info;

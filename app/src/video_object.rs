@@ -105,6 +105,14 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "watchChoice"]
         fn watch_choice(&self, answers: &QString, width: f64, height: f64) -> QString;
+        /// What the page's main video shows, from its frames' answers to "info" (one a line), as JSON:
+        /// `{"width", "height", "frames", "dropped"` (null when not counted)`, "measured"` (enough frame times came)`,
+        /// "rate"` ("" when none could be worked out)`, "codecs"` (the engine answered)`, "hardware", "software"`
+        /// (codec names)`, "ratio", "screenWidth", "screenHeight", "viewport", "videoWidth"}`; "" when the page has
+        /// no video.
+        #[qinvokable]
+        #[cxx_name = "videoInfo"]
+        fn video_info(&self, answers: &QString) -> QString;
         /// Whether the screen should be kept awake for this page's video: one plays, the page is the one in front
         /// (`page_in_front`) and Sofa's window can be seen (`window_shown`).
         #[qinvokable]
@@ -169,6 +177,7 @@ use std::time::Instant;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use sofa_core::video::{self, Candidate, Command, Effect, FullScreen, Key, Playing, Report};
+use sofa_core::video_info::{Info, frame_rate, rate_label};
 
 /// State behind [`qobject::VideoControl`].
 #[derive(Debug)]
@@ -422,6 +431,21 @@ impl qobject::VideoControl {
             video::press_point(&video, &offsets, width, height)
         };
         QString::from(point().map(|(x, y)| format!("{x},{y}")).unwrap_or_default().as_str())
+    }
+
+    fn video_info(&self, answers: &QString) -> QString {
+        let Some(info) = Info::of_page(String::from(answers).lines()) else { return QString::from("") };
+        let rate = info.frame_times.as_deref().and_then(frame_rate).map(rate_label).unwrap_or_default();
+        let json = serde_json::json!({
+            "width": info.width, "height": info.height,
+            "frames": info.frames.map(|(total, _)| total), "dropped": info.frames.map(|(_, dropped)| dropped),
+            "measured": info.frame_times.is_some(), "rate": rate,
+            "codecs": !info.codecs.is_empty(),
+            "hardware": info.hardware().collect::<Vec<_>>(), "software": info.software().collect::<Vec<_>>(),
+            "ratio": info.pixel_ratio, "screenWidth": info.screen.0, "screenHeight": info.screen.1,
+            "viewport": info.viewport_width, "videoWidth": info.video_width,
+        });
+        QString::from(json.to_string().as_str())
     }
 
     fn keeps_awake(&self, page_in_front: bool, window_shown: bool) -> bool {

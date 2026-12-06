@@ -2,7 +2,8 @@
 //
 // Sofa's controls over a page in full screen: the control bar at the bottom (VideoBar), a
 // "Playing at 2x" sign at the top right while OK is held, and notices at the top, where they are seen over a video
-// (one that stays while the video is stuck loading, and the short ones that otherwise show at the bottom).
+// (one that stays while the video is stuck loading, and the short ones that otherwise show at the bottom), and Video
+// info at the top left while the bar's button has it up.
 //
 // With the bar hidden, Left and Right seek ten seconds, OK or Up or Down bring the bar up, OK held plays at double
 // speed, Back leaves full screen; with the bar up the keys are the bar's and Back hides it. The bar's "Pointer"
@@ -67,6 +68,7 @@ Item {
 
     function reset() {
         bar.hide();
+        info.hide();
         handedOver = false;
         fast.visible = false;
         holdTimer.stop();
@@ -176,7 +178,19 @@ Item {
         onCommand: (cmd, value) => layer.view.videoCommand(cmd, value, "")
         onPointerRequested: layer.video.usePointer()
         onPlayInRequested: layer.main.playElsewhere(false)
+        onInfoRequested: info.toggle()
         onExitRequested: layer.main.leaveFullScreen(layer.view)
+    }
+
+    // Video info, top left, until its button is pressed again or full screen ends.
+    VideoInfo {
+        id: info
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.topMargin: BigscreenUI.Units.verticalScreenMarginFor(layer.height)
+        anchors.leftMargin: BigscreenUI.Units.horizontalScreenMarginFor(layer.width)
+        main: layer.main
+        view: layer.active ? layer.view : null
     }
 
     // "Playing at 2x", top right, while OK is held: the bar is hidden then, and the sign is all there is.

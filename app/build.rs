@@ -52,6 +52,7 @@ fn main() {
         "qml/StartPage.qml",
         "qml/TextDialog.qml",
         "qml/VideoBar.qml",
+        "qml/VideoInfo.qml",
         "qml/VideoLayer.qml",
         "qml/Watch.qml",
         "qml/WindowCatcher.qml",

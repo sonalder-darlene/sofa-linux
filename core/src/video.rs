@@ -145,6 +145,8 @@ pub enum Command {
     Where(f64),
     /// "Play in…": what is this frame's main video, and where does it come from?
     Source,
+    /// Video info: what does this frame's main video show?
+    Info,
 }
 
 impl Command {
@@ -167,6 +169,7 @@ impl Command {
             "go" => Self::Go,
             "where" => Self::Where(number?),
             "source" => Self::Source,
+            "info" => Self::Info,
             _ => return None,
         })
     }
@@ -188,6 +191,7 @@ impl Command {
             Self::Go => "go",
             Self::Where(_) => "where",
             Self::Source => "source",
+            Self::Info => "info",
         }
     }
 
@@ -204,7 +208,8 @@ impl Command {
             | Self::Subtitles
             | Self::Locate
             | Self::Go
-            | Self::Source => None,
+            | Self::Source
+            | Self::Info => None,
         }
     }
 }
@@ -885,7 +890,7 @@ mod tests {
         let script = PageKey::random().script();
         for name in [
             "watch", "unwatch", "toggle", "play", "pause", "seekBy", "seekTo", "rate", "subs", "locate", "go", "where",
-            "source",
+            "source", "info",
         ] {
             assert_eq!(Command::parse(name, Some(1.0)).map(Command::name), Some(name));
             assert!(script.contains(&format!("case \"{name}\"")), "{name}");
