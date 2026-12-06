@@ -482,15 +482,24 @@ pub fn remove_app_profiles(dir: &std::path::Path, keep: impl Fn(&AppId) -> bool)
     let mut removed = 0;
     let mut first_error = None;
     for entry in entries {
-        let entry = entry?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                first_error.get_or_insert(error);
+                continue;
+            }
+        };
         let name = entry.file_name();
         let Some(id) = name.to_str().and_then(|n| n.strip_prefix("app-")).and_then(AppId::parse) else { continue };
         if keep(&id) {
             continue;
         }
         let path = entry.path();
-        let gone =
-            if entry.file_type()?.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        let gone = match entry.file_type() {
+            Ok(kind) if kind.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+            Err(error) => Err(error),
+        };
         match gone {
             Ok(()) => removed += 1,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}

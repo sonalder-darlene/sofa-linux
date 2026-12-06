@@ -61,15 +61,24 @@ pub fn remove_profiles(dir: &Path, base: &str, keep: Option<u32>) -> io::Result<
     let mut removed = 0;
     let mut first_error = None;
     for entry in entries {
-        let entry = entry?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                first_error.get_or_insert(error);
+                continue;
+            }
+        };
         let name = entry.file_name();
         let Some(generation) = name.to_str().and_then(|name| generation_of(base, name)) else { continue };
         if Some(generation) == keep {
             continue;
         }
         let path = entry.path();
-        let gone =
-            if entry.file_type()?.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        let gone = match entry.file_type() {
+            Ok(kind) if kind.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+            Err(error) => Err(error),
+        };
         match gone {
             Ok(()) => removed += 1,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
