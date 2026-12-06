@@ -20,15 +20,19 @@ if [ -z "${LUPDATE:-}" ]; then
     done
 fi
 LUPDATE=${LUPDATE:-lupdate}
-sources="app/qml app/cpp"
-options="-silent -locations none -extensions qml,js,cpp,h -source-language en"
+# lupdate_ts CATALOGUE [OPTION...]: brings one catalogue up to date with the texts in the source.
+lupdate_ts() {
+    catalogue=$1
+    shift
+    "$LUPDATE" -silent -locations none -extensions qml,js,cpp,h -source-language en "$@" app/qml app/cpp \
+        -ts "$catalogue"
+}
 
-# shellcheck disable=SC2086 # the lists above are split on purpose
-"$LUPDATE" $options $sources -ts translations/sofa.ts
+lupdate_ts translations/sofa.ts
 for ts in translations/sofa_*.ts; do
     [ -e "$ts" ] || continue
     case $ts in
-        */sofa_en.ts) "$LUPDATE" $options -pluralonly -target-language en $sources -ts "$ts" ;;
-        *) "$LUPDATE" $options $sources -ts "$ts" ;;
+        */sofa_en.ts) lupdate_ts "$ts" -pluralonly -target-language en ;;
+        *) lupdate_ts "$ts" ;;
     esac
 done
