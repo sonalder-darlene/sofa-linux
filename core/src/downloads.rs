@@ -233,18 +233,14 @@ pub fn load(file: &Path) -> io::Result<Vec<Record>> {
     }
 }
 
-/// Writes the list to `file` (through a file beside it, so a crash half-way leaves the old list).
+/// Writes the list to `file` (through a file beside it, so a crash half-way leaves the old list), readable by the
+/// user alone: it says what was downloaded from where.
 ///
 /// # Errors
 ///
 /// When the file or its folder can't be written.
 pub fn save(file: &Path, records: &[Record]) -> io::Result<()> {
-    if let Some(folder) = file.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    let beside = file.with_extension("new");
-    std::fs::write(&beside, to_text(records))?;
-    std::fs::rename(&beside, file)
+    crate::settings::write_replacing(file, to_text(records).as_bytes())
 }
 
 #[cfg(test)]
@@ -376,6 +372,9 @@ mod tests {
         let list = [record("a.txt", Outcome::Done)];
         save(&file, &list)?;
         assert_eq!(load(&file)?, list);
+        // What was downloaded from where is browsing data: the file is the user's alone.
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(std::fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
         std::fs::remove_file(&file)?;
         std::fs::remove_dir(&folder)?;
         Ok(())
