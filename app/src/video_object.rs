@@ -105,6 +105,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "watchChoice"]
         fn watch_choice(&self, answers: &QString, width: f64, height: f64) -> QString;
+        /// Whether the screen should be kept awake for this page's video: one plays, the page is the one in front
+        /// (`page_in_front`) and Sofa's window can be seen (`window_shown`).
+        #[qinvokable]
+        #[cxx_name = "keepsAwake"]
+        fn keeps_awake(&self, page_in_front: bool, window_shown: bool) -> bool;
         /// The name of the frame that gave `answer` to "locate".
         #[qinvokable]
         #[cxx_name = "watchFrame"]
@@ -417,6 +422,10 @@ impl qobject::VideoControl {
             video::press_point(&video, &offsets, width, height)
         };
         QString::from(point().map(|(x, y)| format!("{x},{y}")).unwrap_or_default().as_str())
+    }
+
+    fn keeps_awake(&self, page_in_front: bool, window_shown: bool) -> bool {
+        video::keeps_awake(self.playing, page_in_front, window_shown)
     }
 
     fn notice_time(&self, text: &QString) -> i32 {

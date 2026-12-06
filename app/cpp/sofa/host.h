@@ -20,6 +20,8 @@ class QWebEngineUrlRequestInterceptor;
 
 namespace sofa {
 
+class Awake;
+
 class Host final : public QObject
 {
     Q_OBJECT
@@ -38,6 +40,8 @@ class Host final : public QObject
     // subtitles) go to mediaKey() instead of the item in focus, so Sofa's video controls answer
     // them whatever has the focus.
     Q_PROPERTY(bool mediaKeys READ mediaKeys WRITE setMediaKeys NOTIFY mediaKeysChanged)
+    // While true, the desktop is asked to keep the screen awake (see Awake).
+    Q_PROPERTY(bool keepAwake READ keepAwake WRITE setKeepAwake NOTIFY keepAwakeChanged)
 
 public:
     // `pageScript` runs at the start of every frame of every page, in a world the page's own scripts can't reach
@@ -53,6 +57,8 @@ public:
     void setHideCursor(bool on);
     bool mediaKeys() const { return m_mediaKeys; }
     void setMediaKeys(bool on);
+    bool keepAwake() const;
+    void setKeepAwake(bool on);
 
     // A new profile for one private browsing session: kept in memory only, set up like the default one. Null when
     // the engine would keep it on disk after all: then there is no private browsing. endPrivateProfile() lets go of
@@ -102,6 +108,7 @@ Q_SIGNALS:
     void windowShownChanged();
     void hideCursorChanged();
     void mediaKeysChanged();
+    void keepAwakeChanged();
     // A media key while mediaKeys is on; `key` is the Qt::Key, `pressed` false on release, `repeat` true for the
     // presses a held key sends by itself.
     void mediaKey(int key, bool pressed, bool repeat);
@@ -127,6 +134,7 @@ private:
     bool m_windowShown = true;
     bool m_hideCursor = false;
     bool m_mediaKeys = false;
+    Awake *m_awake;
     Qt::MouseButtons m_buttons = Qt::NoButton;
     // Sofa's own events carry the time they were made, in milliseconds since Sofa started: the engine counts a
     // second press as a double click when it comes within the system's interval of the one before, and an event

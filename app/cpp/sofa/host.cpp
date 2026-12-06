@@ -6,6 +6,8 @@
 
 #include "sofa/page_rules.h"
 
+#include "sofa/awake.h"
+
 #include <QtCore/QCoreApplication>
 #include <QtDBus/QDBusConnection>
 #include <QtDBus/QDBusMessage>
@@ -116,6 +118,7 @@ Host::Host(QWebEngineUrlRequestInterceptor *interceptor, const QString &pageScri
     : QObject(parent)
     , m_interceptor(interceptor)
     , m_pageScript(pageScript)
+    , m_awake(new Awake(this))
 {
     m_clock.start();
     qApp->installEventFilter(this);
@@ -161,6 +164,20 @@ void Host::setMediaKeys(bool on)
     }
     m_mediaKeys = on;
     Q_EMIT mediaKeysChanged();
+}
+
+bool Host::keepAwake() const
+{
+    return m_awake->wanted();
+}
+
+void Host::setKeepAwake(bool on)
+{
+    if (on == m_awake->wanted()) {
+        return;
+    }
+    m_awake->setWanted(on);
+    Q_EMIT keepAwakeChanged();
 }
 
 QObject *Host::newPrivateProfile()

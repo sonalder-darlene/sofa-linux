@@ -76,6 +76,8 @@ fn main() {
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")
+        .cpp_file("cpp/sofa/awake.h")
+        .cpp_file("cpp/sofa/awake.cpp")
         .qrc("resources.qrc")
         .include_dir("cpp")
         .cpp_file("cpp/sofa/shell.cpp")

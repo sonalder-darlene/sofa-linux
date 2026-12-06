@@ -111,6 +111,14 @@ T.ApplicationWindow {
         value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
     }
 
+    // The screen stays awake while a video plays on the page in front, and rests again when it stops.
+    Binding {
+        target: root.host
+        property: "keepAwake"
+        value: root.currentView !== null && root.currentView.video.playing
+               && root.currentView.video.keepsAwake(root.screen === "page", root.host.windowShown)
+    }
+
     // No second pointer on screen: the system's hides while the remote drives Sofa's over a page, until a real
     // pointer is used again.
     Binding {

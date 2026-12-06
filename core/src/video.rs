@@ -390,6 +390,13 @@ impl Playing {
     }
 }
 
+/// Whether the screen should be kept awake: a video plays on the page in front, and Sofa's window can be seen. A
+/// page behind the start page or another of Sofa's screens is not watched, and a window nobody sees needs no screen.
+#[must_use]
+pub fn keeps_awake(playing: bool, page_in_front: bool, window_shown: bool) -> bool {
+    playing && page_in_front && window_shown
+}
+
 /// Hold OK for double speed: in full screen with the bar hidden, holding OK plays the video at [`HoldFast::FAST`]
 /// until it is let go, then the speed it had comes back. A short press brings the bar up, on release, so a hold
 /// doesn't flash it first.
@@ -774,6 +781,14 @@ impl FullScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_screen_stays_awake_only_for_a_video_that_is_watched() {
+        assert!(keeps_awake(true, true, true));
+        assert!(!keeps_awake(false, true, true));
+        assert!(!keeps_awake(true, false, true));
+        assert!(!keeps_awake(true, true, false));
+    }
 
     fn state(paused: bool, duration: f64, rate: f64) -> VideoState {
         VideoState {
