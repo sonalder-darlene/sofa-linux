@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Every way in is built on every push, so none of them rots: lint, Nix, the direct build on four distributions
-# (the same ./sofa.sh steps a user runs) where the distribution has Qt 6.11 or newer, the Flatpak hint where it hasn't,
-# and the Flatpak on x86_64 and aarch64.
+# Every way in is built on every push, so none of them rots: lint, Nix (the package and the NixOS module), the
+# native packages of Debian, Fedora and Arch (built from the release tarballs with each distribution's own tool,
+# linted, installed, run and removed), the direct build on four distributions (the same ./sofa.sh steps a user runs)
+# where the distribution has Qt 6.11 or newer, the refusal where it hasn't, and the Flatpak on x86_64 and aarch64.
 name: CI
 
 on:
@@ -22,7 +23,7 @@ jobs:
         run: |
           nix develop --command cargo fmt --all --check
           nix develop --command cargo clippy --workspace --all-targets --locked -- -D warnings
-          nix develop --command shellcheck sofa.sh data/filters/update.sh
+          nix develop --command shellcheck sofa.sh data/filters/update.sh packaging/dist.sh packaging/package.sh packaging/crate-licenses.sh tests/command-line.sh
 
   nix:
     runs-on: ubuntu-24.04
@@ -32,6 +33,99 @@ jobs:
       - name: nix build (runs the tests and checks the .desktop and AppStream files)
         run: nix build -L
       - run: nix flake check -L
+
+  # The three tarballs every package builds from. Made twice: the same commit must give the same bytes.
+  dist:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - name: packaging/dist.sh, twice
+        run: |
+          nix develop --command packaging/dist.sh --out build/dist
+          nix develop --command packaging/dist.sh --out build/dist-again
+          cmp build/dist/SHA256SUMS build/dist-again/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            build/dist/*.tar.xz
+            build/dist/SHA256SUMS
+
+  # Each distribution's own package, built without the network from those tarballs, then checked with the
+  # distribution's linter, installed, run and removed.
+  package:
+    needs: dist
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: deb
+            image: debian:testing
+          - format: rpm
+            image: registry.fedoraproject.org/fedora:44
+          - format: arch
+            image: archlinux:latest
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    steps:
+      - name: Tools the steps below need
+        run: |
+          case "${{ matrix.format }}" in
+            deb) apt-get update && apt-get install -y --no-install-recommends ca-certificates sudo lintian ;;
+            rpm) dnf install -y sudo util-linux rpmlint ;;
+            arch) pacman -Syu --noconfirm --needed sudo namcap ;;
+          esac
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: build/dist
+      - name: What the package build needs
+        run: packaging/package.sh ${{ matrix.format }} --deps-only
+      - name: Build the package as a normal user, without the network
+        run: |
+          useradd -m builder
+          chown -R builder .
+          su builder -c 'packaging/package.sh ${{ matrix.format }}'
+      - name: Lint (shown, not judged)
+        run: |
+          case "${{ matrix.format }}" in
+            deb) lintian build/packages/*.changes || true ;;
+            rpm) find build/packages -name '*.rpm' -exec rpmlint packaging/fedora/sofa-tv-browser.spec {} + || true ;;
+            arch) namcap packaging/arch/PKGBUILD build/packages/sofa-tv-browser-[0-9]*.pkg.tar.* || true ;;
+          esac
+      - name: Install, run, remove
+        run: |
+          case "${{ matrix.format }}" in
+            deb) apt-get install -y ./build/packages/sofa-tv-browser_*.deb ;;
+            rpm) find build/packages -name 'sofa-tv-browser-[0-9]*.rpm' ! -name '*.src.rpm' -exec dnf install -y {} + ;;
+            arch) pacman -U --noconfirm build/packages/sofa-tv-browser-[0-9]*.pkg.tar.* ;;
+          esac
+          test "$(sofa-tv-browser --version)" = "sofa-tv-browser $(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          # The man page is in the package (asked of the package: these images install no documentation).
+          case "${{ matrix.format }}" in
+            deb) dpkg -L sofa-tv-browser ;;
+            rpm) rpm -ql sofa-tv-browser ;;
+            arch) pacman -Qlq sofa-tv-browser ;;
+          esac | grep -q 'share/man/man1/sofa-tv-browser\.1'
+          desktop-file-validate "/usr/share/applications/$(tr -d '[:space:]' < APP_ID).desktop"
+          # The real program: its screens load KDE's TV components from Sofa's own folder, and the engine starts.
+          # The engine's sandbox is off only here, where the container gives it no user namespaces.
+          su builder -c 'cd /tmp && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu QTWEBENGINE_DISABLE_SANDBOX=1 sofa-tv-browser --check' | tee check.txt
+          grep -q "Qt" check.txt
+          case "${{ matrix.format }}" in
+            deb) apt-get remove -y sofa-tv-browser ;;
+            rpm) dnf remove -y sofa-tv-browser ;;
+            arch) pacman -R --noconfirm sofa-tv-browser ;;
+          esac
+          test -z "$(find /usr -path '*sofa-tv-browser*' ! -path '/usr/lib/.build-id/*')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.format }}
+          path: |
+            build/packages
+            check.txt
 
   distro:
     strategy:
@@ -71,7 +165,8 @@ jobs:
           name: check-${{ strategy.job-index }}
           path: check.txt
 
-  # Distributions whose Qt is older than 6.11: ./sofa.sh deps must say so and point to the Flatpak, installing nothing.
+  # Distributions whose Qt is older than 6.11: ./sofa.sh deps must say so and name the ways left (Nix, the Flatpak),
+  # installing nothing.
   too-old:
     strategy:
       fail-fast: false
@@ -84,10 +179,11 @@ jobs:
     steps:
       - run: apt-get update && apt-get install -y git ca-certificates
       - uses: actions/checkout@v5
-      - name: ./sofa.sh deps refuses, with the Flatpak hint
+      - name: ./sofa.sh deps refuses and names the ways left
         run: |
           if ./sofa.sh deps --install --yes 2> err.txt; then echo "deps went ahead on an old Qt"; exit 1; fi
           cat err.txt
+          grep -q "nix run" err.txt
           grep -q "sofa.sh flatpak" err.txt
           if dpkg -l qt6-base-dev 2>/dev/null | grep -q ^ii; then echo "Qt was installed anyway"; exit 1; fi
 
