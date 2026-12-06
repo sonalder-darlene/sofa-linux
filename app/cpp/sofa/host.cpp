@@ -2,6 +2,7 @@
 
 #include "sofa/host.h"
 #include "sofa/identity.h"
+#include "sofa/standin.h"
 
 #include "sofa/page_rules.h"
 
@@ -164,6 +165,7 @@ void Host::setUpProfile(QQuickWebEngineProfile *profile)
     profile->setPersistentPermissionsPolicy(QQuickWebEngineProfile::PersistentPermissionsPolicy::AskEveryTime);
     presentAsChrome(profile);
     putPageScript(profile, m_pageScript);
+    answerStandIns(profile);
     m_profiles.append(profile);
 }
 

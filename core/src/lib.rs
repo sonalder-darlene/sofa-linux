@@ -35,5 +35,6 @@ pub mod requests;
 pub mod settings;
 pub mod sites;
 pub mod sqlite;
+pub mod stand_in;
 pub mod start;
 pub mod tabs;

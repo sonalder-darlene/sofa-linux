@@ -80,6 +80,7 @@ fn main() {
         .cpp_file("cpp/sofa/picture.cpp")
         .cpp_file("cpp/sofa/pinhash.cpp")
         .cpp_file("cpp/sofa/fetcher.cpp")
+        .cpp_file("cpp/sofa/standin.cpp")
         .qt_module("Quick")
         .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")

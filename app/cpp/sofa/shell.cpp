@@ -4,6 +4,7 @@
 #include "sofa/dns.h"
 #include "sofa/page_rules.h"
 #include "sofa/host.h"
+#include "sofa/standin.h"
 
 #include <QtCore/QVariantMap>
 #include <QtGui/QGuiApplication>
@@ -80,8 +81,15 @@ public:
     {
         const QByteArray url = info.requestUrl().toEncoded();
         const QByteArray firstParty = info.firstPartyUrl().toEncoded();
-        if (m_policy->shouldBlock(bytesOf(url), bytesOf(firstParty), kindOf(info.resourceType()))) {
-            info.block(true);
+        const ResourceKind kind = kindOf(info.resourceType());
+        if (m_policy->shouldBlock(bytesOf(url), bytesOf(firstParty), kind)) {
+            // A blocked picture or style sheet gets a harmless answer instead of an error (see standin.h).
+            const rust::Str standIn = standInAddress(kind);
+            if (standIn.empty()) {
+                info.block(true);
+            } else {
+                info.redirect(QUrl(QString::fromLatin1(standIn.data(), static_cast<qsizetype>(standIn.size()))));
+            }
             return;
         }
         // Global Privacy Control, when Settings turned it on. Do Not Track is never sent.
@@ -98,6 +106,7 @@ private:
 
 void initWebEngine()
 {
+    registerStandInScheme();
     QtWebEngineQuick::initialize();
 }
 

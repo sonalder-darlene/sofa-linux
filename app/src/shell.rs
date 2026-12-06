@@ -1,6 +1,7 @@
 //! The bridge to the thin C++ layer (`cpp/sofa/shell.*`): engine setup in C++, request decisions in Rust.
 
 use sofa_core::requests;
+use sofa_core::stand_in::StandIn;
 
 #[cxx_qt::bridge]
 pub mod ffi {
@@ -100,6 +101,21 @@ pub mod ffi {
         #[namespace = "sofa"]
         #[cxx_name = "profileToOpen"]
         fn profile_to_open(base: &QString) -> QString;
+
+        /// Where a blocked request of `kind` is sent on to for a harmless answer, or "" when it fails instead.
+        #[namespace = "sofa"]
+        #[cxx_name = "standInAddress"]
+        fn stand_in_address(kind: ResourceKind) -> &'static str;
+
+        /// The media type of the stand-in at `address` (encoded), or "" when there is none there.
+        #[namespace = "sofa"]
+        #[cxx_name = "standInType"]
+        fn stand_in_type(address: &[u8]) -> &'static str;
+
+        /// The content of the stand-in at `address` (encoded): empty when there is none there.
+        #[namespace = "sofa"]
+        #[cxx_name = "standInBody"]
+        fn stand_in_body(address: &[u8]) -> &'static [u8];
     }
 }
 
@@ -123,6 +139,22 @@ impl RequestPolicy {
         let first_party = std::str::from_utf8(first_party).unwrap_or_default();
         self.0.should_block(&requests::Request { url, first_party, kind: kind.into() })
     }
+}
+
+fn stand_in_address(kind: ffi::ResourceKind) -> &'static str {
+    StandIn::for_blocked(kind.into()).map_or("", StandIn::address)
+}
+
+fn stand_in_at(address: &[u8]) -> Option<StandIn> {
+    std::str::from_utf8(address).ok().and_then(StandIn::from_address)
+}
+
+fn stand_in_type(address: &[u8]) -> &'static str {
+    stand_in_at(address).map_or("", StandIn::media_type)
+}
+
+fn stand_in_body(address: &[u8]) -> &'static [u8] {
+    stand_in_at(address).map_or(&[], StandIn::body)
 }
 
 impl From<ffi::ResourceKind> for requests::ResourceKind {
