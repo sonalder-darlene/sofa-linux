@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
+import "words.js" as Words
 
 BigscreenUI.ScrollablePage {
     id: screen
@@ -21,6 +22,8 @@ BigscreenUI.ScrollablePage {
 
     signal chooseEngine()
     signal openDns()
+    // A page of its own is asked for: "menu" (Menu buttons).
+    signal pageRequested(string name)
     signal back()
 
     title: qsTr("Settings")
@@ -38,6 +41,18 @@ BigscreenUI.ScrollablePage {
                        about: aboutRow };
         (rows[focusKey] || engineRow).forceActiveFocus();
         scrollToTop();
+    }
+
+    // Back from a page of its own: the row that opened it has the focus again, and its value is read again.
+    function resume() {
+        revision++;
+        lastRow.forceActiveFocus();
+    }
+
+    // What a row says about an order of things: how many are hidden, else whether it is the user's own.
+    function orderValue(info) {
+        return info.hidden > 0 ? Words.count(info.hidden, qsTr("%n hidden"), qsTr("%n hidden"))
+             : info.isDefault ? qsTr("Default") : qsTr("Your order");
     }
 
     readonly property string engineName: {
@@ -139,7 +154,10 @@ BigscreenUI.ScrollablePage {
             icon.name: "search"
             text: qsTr("Search engine")
             description: screen.engineName
-            onClicked: screen.chooseEngine()
+            onClicked: {
+                screen.lastRow = engineRow;
+                screen.chooseEngine();
+            }
         }
         BigscreenUI.ButtonDelegate {
             id: openRow
@@ -150,6 +168,17 @@ BigscreenUI.ScrollablePage {
             onClicked: {
                 screen.lastRow = openRow;
                 screen.askOpenAtStart();
+            }
+        }
+        SettingsRow {
+            id: menuRow
+            icon.name: "view-list-icons"
+            text: qsTr("Menu buttons")
+            description: qsTr("Put the menu's buttons in your order and hide the ones you don't use")
+            value: (screen.revision, screen.orderValue(JSON.parse(Arrange.list("menu", Session.value("menu_buttons")))))
+            onClicked: {
+                screen.lastRow = menuRow;
+                screen.pageRequested("menu");
             }
         }
         BigscreenUI.SwitchDelegate {
@@ -169,7 +198,10 @@ BigscreenUI.ScrollablePage {
             icon.name: "network-server"
             text: qsTr("DNS")
             description: screen.dnsName
-            onClicked: screen.openDns()
+            onClicked: {
+                screen.lastRow = dnsRow;
+                screen.openDns();
+            }
         }
         PageSwitches {
             id: pageSwitches

@@ -8,6 +8,7 @@
 pub mod ad_allowlist;
 pub mod address;
 pub mod ads;
+pub mod arrangement;
 pub(crate) mod authority;
 pub mod bookmark_file;
 pub mod dns;

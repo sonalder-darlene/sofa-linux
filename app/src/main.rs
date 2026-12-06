@@ -1,5 +1,6 @@
 //! Sofa for Linux: a TV web browser for KDE Plasma Bigscreen, driven by a remote.
 
+mod arrange_object;
 mod core_object;
 mod dns_object;
 mod install;

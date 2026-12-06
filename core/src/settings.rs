@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::address;
+use crate::arrangement::{Arrangement, HomeLayout, MENU};
 use crate::dns;
 use crate::history_days;
 use crate::start::{self, Choice};
@@ -33,6 +34,12 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("send_gpc", "false"),
     ("javascript", "true"),
     ("autoplay", "true"),
+    // The menu's buttons in the user's order, hidden ones marked; "" is the default menu (crate::arrangement).
+    ("menu_buttons", ""),
+    // The start page's rows, buttons and lines of bookmarks; "" is the default page (crate::arrangement).
+    ("home_layout", ""),
+    // Whether the start page shows Most visited.
+    ("most_visited", "true"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -164,13 +171,15 @@ fn check(key: &str, value: &str) -> Option<String> {
     let v = value.trim();
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
-        "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay" => {
-            matches!(v, "true" | "false").then(|| v.to_owned())
-        }
+        "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay"
+        | "most_visited" => matches!(v, "true" | "false").then(|| v.to_owned()),
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
         "open_at_start" => Some(Choice::from_id(v).id().to_owned()),
+        // Kept as Sofa itself would write them: ids it doesn't know and repeats are gone.
+        "menu_buttons" => (v.len() <= 1024).then(|| Arrangement::decode(MENU, v).encode()),
+        "home_layout" => (v.len() <= 1024).then(|| HomeLayout::decode(v, true).encode()),
         "start_page" | "last_page" => {
             if v.is_empty() {
                 Some(String::new())
@@ -289,6 +298,25 @@ mod tests {
         assert!(session.set("engine_warned_at", "1795000000")?);
         assert!(!session.set("engine_warned_at", "-5")?);
         assert_eq!(session.get("engine_warned_at"), "1795000000");
+        Ok(())
+    }
+
+    #[test]
+    fn orders_are_kept_as_sofa_writes_them() -> io::Result<()> {
+        let mut s = KeyFile::load(None, SETTINGS);
+        assert_eq!(s.get("menu_buttons"), "");
+        assert!(s.set("menu_buttons", "settings, nonsense ,home,-back,back")?);
+        let stored = s.get("menu_buttons").to_owned();
+        assert!(stored.starts_with("settings,home,watch,-back,forward"), "{stored}");
+        // The default written out is stored as nothing, so a later default reaches it.
+        assert!(s.set("menu_buttons", "home,watch")?);
+        assert_eq!(s.get("menu_buttons"), "");
+        assert!(!s.set("menu_buttons", &"x,".repeat(600))?);
+        assert!(s.set("home_layout", "bookmarks,-most_visited,quick_access;-settings,exit,nonsense;7")?);
+        assert_eq!(s.get("home_layout"), "bookmarks,most_visited,quick_access;;4");
+        assert!(s.set("most_visited", "false")?);
+        assert!(!s.set("most_visited", "no")?);
+        assert_eq!(s.get("most_visited"), "false");
         Ok(())
     }
 

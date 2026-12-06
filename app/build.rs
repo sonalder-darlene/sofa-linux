@@ -16,6 +16,10 @@ fn main() {
 
     let qml = [
         "qml/Main.qml",
+        "qml/ArrangeEditor.qml",
+        "qml/MenuButtonsPage.qml",
+        "qml/SettingsPages.qml",
+        "qml/SettingsRow.qml",
         "qml/Check.qml",
         "qml/DnsScreen.qml",
         "qml/BookmarksScreen.qml",
@@ -39,6 +43,7 @@ fn main() {
     ];
     CxxQtBuilder::new_qml_module(QmlModule::new("Sofa").qml_files(qml).depend("QtQuick"))
         .files([
+            "src/arrange_object.rs",
             "src/core_object.rs",
             "src/shell.rs",
             "src/library_object.rs",

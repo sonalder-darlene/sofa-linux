@@ -11,6 +11,7 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
+import Sofa
 
 FocusScope {
     id: menu
@@ -46,6 +47,65 @@ FocusScope {
         if (b) {
             b.forceActiveFocus();
         }
+    }
+
+    // The buttons the user can arrange (Settings → Menu buttons), by the id each is stored under: [{id, icon, label}].
+    function slots() {
+        const out = [];
+        for (const button of buttonRow.declared) {
+            if (button.slot !== "" && !out.some(s => s.id === button.slot)) {
+                out.push({ id: button.slot, icon: button.slotIcon, label: button.slotLabel });
+            }
+        }
+        return out;
+    }
+
+    // Puts the buttons in the user's order and takes the hidden ones away. A button the order doesn't name stays
+    // after the one it follows (first, when that one is hidden), or after the one written before it.
+    function arrange() {
+        const entries = JSON.parse(Arrange.list("menu", Session.value("menu_buttons"))).entries;
+        const ordered = [];
+        for (const entry of entries) {
+            for (const button of buttonRow.declared.filter(b => b.slot === entry.id)) {
+                button.shownByUser = entry.shown;
+                ordered.push(button);
+            }
+        }
+        buttonRow.declared.forEach((button, i) => {
+            if (ordered.includes(button)) {
+                return;
+            }
+            let after = -1;
+            if (button.follows !== "") {
+                for (let k = ordered.length - 1; k >= 0 && after < 0; k--) {
+                    if (ordered[k].slot === button.follows && ordered[k].shownByUser) {
+                        after = k;
+                    }
+                }
+            } else if (i > 0) {
+                after = ordered.indexOf(buttonRow.declared[i - 1]);
+            }
+            ordered.splice(after + 1, 0, button);
+        });
+        const now = [];
+        for (let i = 0; i < buttonRow.children.length; i++) {
+            if (buttonRow.children[i].objectName !== "") {
+                now.push(buttonRow.children[i]);
+            }
+        }
+        if (now.length === ordered.length && now.every((button, i) => button === ordered[i])) {
+            return;
+        }
+        // A row lays its buttons out in the order they joined it.
+        ordered.forEach(button => button.parent = resting);
+        ordered.forEach(button => button.parent = buttonRow);
+    }
+
+    onVisibleChanged: if (visible) arrange()
+
+    Item {
+        id: resting
+        visible: false
     }
 
     BigscreenUI.BackHandler.enabled: visible
@@ -194,6 +254,18 @@ FocusScope {
                 x: Math.max(0, (buttonScroller.width - width) / 2)
                 spacing: Kirigami.Units.largeSpacing * 2
 
+                // Every button, in the order written below.
+                property var declared: []
+                Component.onCompleted: {
+                    const all = [];
+                    for (let i = 0; i < children.length; i++) {
+                        if (children[i].objectName !== "") {
+                            all.push(children[i]);
+                        }
+                    }
+                    declared = all;
+                }
+
                 function buttons() {
                     const out = [];
                     for (let i = 0; i < children.length; i++) {
@@ -218,6 +290,17 @@ FocusScope {
                 component MenuButton: BigscreenUI.RoundButton {
                     // Greyed out and skipped by OK, but it can still take focus, so focus never jumps.
                     property bool available: true
+                    // The id this button is arranged under in Settings → Menu buttons ("" for one that can't be
+                    // arranged); several buttons with one id move together.
+                    property string slot: objectName
+                    // For a button that can't be arranged: the id it comes right after.
+                    property string follows: ""
+                    // False for a button hidden in Settings → Menu buttons.
+                    // How Settings → Menu buttons names and draws it (a name that doesn't change with the page).
+                    property string slotLabel: text
+                    property string slotIcon: icon.name
+                    property bool shownByUser: true
+                    visible: shownByUser
                     opacity: available ? 1 : 0.4
                     Accessible.name: text
                     onActiveFocusChanged: if (activeFocus) {
@@ -233,6 +316,8 @@ FocusScope {
                 MenuButton { objectName: "reload"; icon.name: "view-refresh"; text: qsTr("Reload") }
                 MenuButton {
                     objectName: "bookmark"
+                    slotLabel: qsTr("Bookmark")
+                    slotIcon: "non-starred-symbolic"
                     icon.name: menu.bookmarked ? "starred-symbolic" : "non-starred-symbolic"
                     text: menu.bookmarked ? qsTr("Bookmarked") : qsTr("Bookmark")
                     checked: menu.bookmarked
@@ -242,6 +327,8 @@ FocusScope {
                 MenuButton { objectName: "history"; icon.name: "view-history"; text: qsTr("History") }
                 MenuButton {
                     objectName: "adblock"
+                    slotLabel: qsTr("Ad block")
+                    slotIcon: "security-high"
                     icon.name: menu.adBlockOn ? "security-high" : "security-low"
                     text: menu.adBlockOn ? qsTr("Ad blocking: on for this site") : qsTr("Ad blocking: off for this site")
                     checked: menu.adBlockOn
@@ -249,23 +336,34 @@ FocusScope {
                 }
                 MenuButton {
                     objectName: "allowOnce"
+                    slot: ""
+                    follows: "adblock"
                     icon.name: "window-new"
                     text: qsTr("Allow once: open the pop-up or redirect just blocked")
                     visible: menu.allowPending
                 }
                 MenuButton {
                     objectName: "pointer"
+                    slotLabel: qsTr("Pointer")
                     icon.name: "input-mouse"
                     text: menu.pointerOn ? qsTr("Pointer: on") : qsTr("Pointer: off")
                     checked: menu.pointerOn
                 }
-                MenuButton { objectName: "zoomOut"; icon.name: "zoom-out"; text: qsTr("Smaller") }
+                MenuButton {
+                    objectName: "zoomOut"
+                    slot: "zoom"
+                    slotLabel: qsTr("Zoom")
+                    slotIcon: "zoom-in"
+                    icon.name: "zoom-out"
+                    text: qsTr("Smaller")
+                }
                 MenuButton {
                     objectName: "zoomReset"
+                    slot: "zoom"
                     icon.name: "zoom-original"
                     text: qsTr("Zoom %1 %: press to reset").arg(Math.round(menu.zoom * 100))
                 }
-                MenuButton { objectName: "zoomIn"; icon.name: "zoom-in"; text: qsTr("Larger") }
+                MenuButton { objectName: "zoomIn"; slot: "zoom"; icon.name: "zoom-in"; text: qsTr("Larger") }
                 MenuButton { objectName: "settings"; icon.name: "settings-configure"; text: qsTr("Settings") }
             }
         }
