@@ -9,6 +9,8 @@ use std::path::Path;
 
 /// The longest file name given to a download, in characters.
 const NAME_MAX: usize = 120;
+/// The longest file name given to a download, in bytes: file systems take 255, and " (9999)" may still be added.
+const NAME_BYTES_MAX: usize = 240;
 
 /// How many downloads the list keeps between runs: the newest ones.
 pub const LIST_MAX: usize = 200;
@@ -24,19 +26,33 @@ pub fn safe_file_name(suggested: &str) -> String {
     if name.is_empty() {
         return "download".to_owned();
     }
-    if name.chars().count() <= NAME_MAX {
+    if name.chars().count() <= NAME_MAX && name.len() <= NAME_BYTES_MAX {
         return name.to_owned();
     }
-    let extension: String = match name.rsplit_once('.') {
-        Some((base, ext)) if !base.is_empty() => ext.chars().take(12).collect(),
-        _ => String::new(),
+    let extension = match name.rsplit_once('.') {
+        Some((base, ext)) if !base.is_empty() => prefix(ext, 12, NAME_BYTES_MAX),
+        _ => "",
     };
-    if extension.is_empty() {
-        name.chars().take(NAME_MAX).collect()
+    let cut = if extension.is_empty() {
+        prefix(name, NAME_MAX, NAME_BYTES_MAX).to_owned()
     } else {
-        let base: String = name.chars().take(NAME_MAX - 1 - extension.chars().count()).collect();
+        let base = prefix(name, NAME_MAX - 1 - extension.chars().count(), NAME_BYTES_MAX - 1 - extension.len());
         format!("{base}.{extension}")
-    }
+    };
+    // Cut after a space, the name would lose it the next time it is checked, and no longer match its own file.
+    cut.trim_end().to_owned()
+}
+
+/// The longest start of `text` that is at most `chars` characters and `bytes` bytes long.
+fn prefix(text: &str, chars: usize, bytes: usize) -> &str {
+    let end = text
+        .char_indices()
+        .map(|(i, c)| i + c.len_utf8())
+        .take(chars)
+        .take_while(|end| *end <= bytes)
+        .last()
+        .unwrap_or(0);
+    &text[..end]
 }
 
 /// `name`, or the first of "name (1).ext", "name (2).ext"… that isn't `taken`, so a download never writes over a
@@ -251,6 +267,29 @@ mod tests {
         assert_eq!(cut.chars().count(), 120);
         assert!(cut.ends_with(".tar"));
         assert_eq!(safe_file_name(&"x".repeat(300)).chars().count(), 120);
+    }
+
+    #[test]
+    fn a_long_name_in_a_script_of_wide_letters_fits_a_file_system() {
+        // 120 characters of three or four bytes each are more than the 255 bytes a file name may have.
+        for long in
+            [format!("{}.pdf", "日本語".repeat(50)), "\u{1F600}".repeat(130), format!("{}.mp4", "ü".repeat(130))]
+        {
+            let cut = safe_file_name(&long);
+            assert!(cut.len() <= NAME_BYTES_MAX && cut.chars().count() <= NAME_MAX, "{cut}");
+            assert!(free_name(&cut, |n| n == cut).len() <= 255);
+            assert_eq!(safe_file_name(&cut), cut);
+        }
+        assert!(safe_file_name(&format!("{}.pdf", "日本語".repeat(50))).ends_with("語.pdf"));
+    }
+
+    #[test]
+    fn a_cut_name_is_kept_as_it_is_when_checked_again() {
+        // A list record or a file to delete is only taken when its name is a safe name already.
+        for long in [format!("{} tail", "x".repeat(119)), format!("{}.abcdefghijk lmn", "x".repeat(200))] {
+            let cut = safe_file_name(&long);
+            assert_eq!(safe_file_name(&cut), cut, "{long}");
+        }
     }
 
     #[test]
