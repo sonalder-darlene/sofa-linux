@@ -242,8 +242,8 @@ cmd_run() {
 }
 
 refresh_desktop() {
-    local prefix=$1
-    command -v update-desktop-database >/dev/null && update-desktop-database -q "$prefix/share/applications" 2>/dev/null || true
+    local applications=$1
+    command -v update-desktop-database >/dev/null && update-desktop-database -q "$applications" 2>/dev/null || true
     # Plasma and Bigscreen read applications through KService; rebuild its cache so Sofa shows without a log-out.
     command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
 }
@@ -274,7 +274,7 @@ cmd_install() {
     "${sudo[@]}" cmake --install "$BUILD_DIR" --prefix "$prefix"
     # Remember where, for update and uninstall.
     echo "$prefix" > "$BUILD_DIR/installed-prefix"
-    refresh_desktop "$prefix"
+    refresh_desktop "$prefix/share/applications"
     if [[ "$prefix" == "$HOME/.local" && ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
         warn "$HOME/.local/bin is not on your PATH; Sofa is in your app menu, or run $prefix/bin/$BINARY"
     fi
@@ -305,18 +305,31 @@ cmd_uninstall() {
         done
     done < "$manifest"
     rm -f "$manifest" "$BUILD_DIR/installed-prefix"
-    refresh_desktop "$prefix"
+    refresh_desktop "$prefix/share/applications"
     if $purge; then
         # Never a folder above Sofa's own: the app ID and the home folder must both be there.
         local id="${APP_ID:?}" home="${HOME:?}"
         local data="${XDG_DATA_HOME:-$home/.local/share}/$id" cache="${XDG_CACHE_HOME:-$home/.cache}/$id"
         local config="${XDG_CONFIG_HOME:-$home/.config}/$id" state="${XDG_STATE_HOME:-$home/.local/state}/$id"
-        say "--purge deletes your Sofa data too (bookmarks, history, cookies, settings, the open tabs):"
+        # The launchers of the web apps added with Add as app ("<app ID>.<app>.desktop"); their icons are in $data.
+        local apps="${XDG_DATA_HOME:-$home/.local/share}/applications" launchers=() launcher
+        for launcher in "$apps/$id".*.desktop; do
+            [[ -f $launcher ]] && launchers+=("$launcher")
+        done
+        say "--purge deletes your Sofa data too (bookmarks, history, cookies, settings, the open tabs, web apps):"
         echo "  $data"; echo "  $cache"; echo "  $config"; echo "  $state"
+        ((${#launchers[@]} == 0)) || printf '  %s\n' "${launchers[@]}"
         read -r -p "Type 'delete' to confirm: " answer
         if [[ "$answer" == "delete" ]]; then
             read -r -p "Sure? This can't be undone [y/N]: " again
-            [[ "$again" == [yY] ]] && rm -rf -- "$data" "$cache" "$config" "$state" && say "Your Sofa data is deleted."
+            if [[ "$again" == [yY] ]]; then
+                rm -rf -- "$data" "$cache" "$config" "$state"
+                if ((${#launchers[@]})); then
+                    rm -f -- "${launchers[@]}"
+                    refresh_desktop "$apps"
+                fi
+                say "Your Sofa data is deleted."
+            fi
         else
             say "Kept your data."
         fi
