@@ -208,10 +208,10 @@ impl FolderTree {
 
     /// Takes folder `id` out of the tree (not what is inside it).
     pub fn remove(&mut self, id: FolderId) {
-        if let Some(old) = self.by_id.remove(&id) {
-            if let Some(list) = self.children.get_mut(&old.parent) {
-                list.retain(|c| *c != id);
-            }
+        if let Some(old) = self.by_id.remove(&id)
+            && let Some(list) = self.children.get_mut(&old.parent)
+        {
+            list.retain(|c| *c != id);
         }
     }
 

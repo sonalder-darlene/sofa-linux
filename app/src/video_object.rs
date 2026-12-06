@@ -345,10 +345,8 @@ impl qobject::VideoControl {
         // the page's video as it is.
         if pressed && known.starts_watch(*self.playing(), false) {
             self.as_mut().watch_wanted();
-        } else if pressed {
-            if let Some(command) = known.media_command() {
-                self.as_mut().send(command);
-            }
+        } else if pressed && let Some(command) = known.media_command() {
+            self.as_mut().send(command);
         }
         true
     }

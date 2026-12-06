@@ -85,10 +85,10 @@ pub fn resolve(text: &str, engine: &SearchEngine) -> Option<String> {
     if t.is_empty() {
         return None;
     }
-    if !t.contains(char::is_whitespace) {
-        if let Some(address) = as_address(t) {
-            return Some(address);
-        }
+    if !t.contains(char::is_whitespace)
+        && let Some(address) = as_address(t)
+    {
+        return Some(address);
     }
     Some(engine.search_url(t))
 }
