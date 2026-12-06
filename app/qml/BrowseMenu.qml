@@ -316,7 +316,7 @@ FocusScope {
 
                 MenuButton { objectName: "home"; icon.name: "go-home"; text: qsTr("Home") }
                 MenuButton { objectName: "watch"; icon.name: "media-playback-start"; text: qsTr("Watch"); available: menu.webPage }
-                MenuButton { objectName: "playIn"; icon.name: "applications-multimedia"; text: qsTr("Play in…"); available: menu.webPage }
+                MenuButton { objectName: "playIn"; slot: "play_in"; icon.name: "applications-multimedia"; text: qsTr("Play in…"); available: menu.webPage }
                 MenuButton { objectName: "back"; icon.name: "go-previous"; text: qsTr("Back"); available: menu.canGoBack }
                 MenuButton { objectName: "forward"; icon.name: "go-next"; text: qsTr("Forward"); available: menu.canGoForward }
                 MenuButton {

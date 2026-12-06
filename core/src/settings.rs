@@ -367,7 +367,7 @@ mod tests {
         assert_eq!(s.get("menu_buttons"), "");
         assert!(s.set("menu_buttons", "settings, nonsense ,home,-back,back")?);
         let stored = s.get("menu_buttons").to_owned();
-        assert!(stored.starts_with("settings,home,watch,-back,forward"), "{stored}");
+        assert!(stored.starts_with("settings,home,watch,play_in,-back,forward"), "{stored}");
         // The default written out is stored as nothing, so a later default reaches it.
         assert!(s.set("menu_buttons", "home,watch")?);
         assert_eq!(s.get("menu_buttons"), "");

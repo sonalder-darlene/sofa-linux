@@ -29,6 +29,8 @@ const fn locked(id: &'static str) -> Item {
 pub const MENU: &[Item] = &[
     locked("home"),
     item("watch"),
+    // Only in Sofa for Linux. A stored order from Sofa on Android doesn't name it, so it takes this place there.
+    item("play_in"),
     item("back"),
     item("forward"),
     item("reload"),
@@ -260,7 +262,7 @@ mod tests {
         let menu: Vec<_> = MENU.iter().map(|i| i.id).collect();
         assert_eq!(
             menu.join(","),
-            "home,watch,back,forward,reload,find,bookmark,pin,history,bookmarks,downloads,adblock,auto_watch,\
+            "home,watch,play_in,back,forward,reload,find,bookmark,pin,history,bookmarks,downloads,adblock,auto_watch,\
              user_agent,scroll,pointer,zoom,settings"
         );
         let rows: Vec<_> = HOME_ROWS.iter().map(|i| i.id).collect();
@@ -287,9 +289,9 @@ mod tests {
 
     #[test]
     fn an_order_round_trips_with_its_hidden_ones() {
-        let a = Arrangement::decode(MENU, "").moved(17, 0).with_shown("forward", false);
+        let a = Arrangement::decode(MENU, "").moved(18, 0).with_shown("forward", false);
         let stored = a.encode();
-        assert!(stored.starts_with("settings,home,watch,back,-forward,reload"), "{stored}");
+        assert!(stored.starts_with("settings,home,watch,play_in,back,-forward,reload"), "{stored}");
         assert_eq!(Arrangement::decode(MENU, &stored), a);
         assert_eq!(a.hidden_count(), 1);
         assert!(!a.is_shown("forward"));
@@ -326,6 +328,23 @@ mod tests {
         // After a hidden one too.
         let a = Arrangement::decode(HOME_ROWS, "-most_visited,quick_access");
         assert_eq!(ids(&a), ["-most_visited", "bookmarks", "quick_access"]);
+    }
+
+    #[test]
+    fn an_order_without_play_in_reads_as_before_with_play_in_after_watch() {
+        // An order written where Play in… doesn't exist: every other button keeps its place and its hidden mark, and
+        // Play in… comes right after Watch, wherever Watch went.
+        let a = Arrangement::decode(MENU, "settings,home,-back,watch,forward,reload,later_button,zoom");
+        let got = ids(&a);
+        assert_eq!(got[..6], ["settings", "home", "-back", "watch", "play_in", "forward"]);
+        assert!(a.is_shown("play_in"));
+        assert!(!got.iter().any(|id| id == "later_button"));
+        // Every id written out in the old default order, Play in… left out: still the default.
+        let old_default = MENU.iter().map(|i| i.id).filter(|id| *id != "play_in").collect::<Vec<_>>().join(",");
+        assert_eq!(Arrangement::decode(MENU, &old_default).encode(), "");
+        // Hidden, it stays hidden.
+        let hidden = Arrangement::decode(MENU, "").with_shown("play_in", false);
+        assert!(!Arrangement::decode(MENU, &hidden.encode()).is_shown("play_in"));
     }
 
     #[test]
