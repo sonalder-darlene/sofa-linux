@@ -933,9 +933,7 @@ T.ApplicationWindow {
         const focused = root.activeFocusItem;
         pinPad.hidesBehind = false;
         pinPad.ask(title, ok => {
-            if (focused) {
-                focused.forceActiveFocus();
-            }
+            focusAgain(focused);
             if (ok) {
                 if (stay) {
                     Lock.open();
@@ -945,6 +943,23 @@ T.ApplicationWindow {
                 cancelled();
             }
         });
+    }
+
+    // Gives the focus back to `item`, where it was before the pad. While a dialog closes, the window's own root item
+    // holds the focus (a PIN asked from a dialog's answer), and an item no longer on screen can't hold it: then the
+    // screen in front takes it, so the remote's keys and Back still reach something.
+    function focusAgain(item) {
+        if (item && item.visible && item.parent) {
+            item.forceActiveFocus();
+        } else if (screen === "page" && currentView) {
+            if (menuShown) {
+                menu.show();
+            } else {
+                currentView.forceActiveFocus();
+            }
+        } else {
+            focusScreen();
+        }
     }
 
     readonly property bool inSettings: screen === "settings" || screen === "settingsPage" || screen === "setup"
@@ -962,9 +977,7 @@ T.ApplicationWindow {
             pinPad.ask(qsTr("Unlock Settings"), ok => {
                 if (ok) {
                     Lock.open();
-                    if (focused) {
-                        focused.forceActiveFocus();
-                    }
+                    focusAgain(focused);
                 } else {
                     showCurrent();
                 }
