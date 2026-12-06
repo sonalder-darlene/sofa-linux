@@ -100,11 +100,11 @@ pub fn open_current(id: &str) -> Result<&'static WebApp, String> {
 }
 
 /// The folder of the list and the icons.
-fn apps_dir() -> Option<PathBuf> {
+pub(crate) fn apps_dir() -> Option<PathBuf> {
     paths::data_dir().map(|d| d.join("apps"))
 }
 
-fn load_list() -> AppList {
+pub(crate) fn load_list() -> AppList {
     AppList::load(apps_dir().map(|d| d.join("apps.json")))
 }
 
@@ -440,7 +440,7 @@ fn save(draft: &Draft, icon: Option<&Fetched>) -> Result<(String, bool), &'stati
 }
 
 /// Writes the app's launcher; whether there is one.
-fn write_launcher(app: &WebApp, dir: &Path) -> bool {
+pub(crate) fn write_launcher(app: &WebApp, dir: &Path) -> bool {
     if !launchers_possible() {
         return false;
     }

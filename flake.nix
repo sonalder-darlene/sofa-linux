@@ -11,8 +11,10 @@
 
       # CXX-Qt finds every Qt module through one qmake, but on Nix each module has its own store path: this joins them.
       qtEnv = pkgs: pkgs.qt6.env "sofa-qt" (with pkgs.qt6; [ qtdeclarative qtwebengine qtsvg qtwayland ]);
-      # lld (which CXX-Qt picks, see below) is not wrapped by Nix, so it is told where Qt, the C++ library and SQLite are.
-      rpathFlags = pkgs: "-C link-arg=-Wl,-rpath,${qtEnv pkgs}/lib:${pkgs.stdenv.cc.cc.lib}/lib:${pkgs.sqlite.out}/lib";
+      # lld (which CXX-Qt picks, see below) is not wrapped by Nix, so it is told where Qt, the C++ library, SQLite and
+      # libcrypto are.
+      rpathFlags = pkgs:
+        "-C link-arg=-Wl,-rpath,${qtEnv pkgs}/lib:${pkgs.stdenv.cc.cc.lib}/lib:${pkgs.sqlite.out}/lib:${pkgs.openssl.out}/lib";
 
       cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
       appId = lib.trim (builtins.readFile ./APP_ID);
@@ -54,7 +56,7 @@
           qt6.wrapQtAppsHook
         ];
         buildInputs = with pkgs; [
-          qt6.qtbase qt6.qtdeclarative qt6.qtwebengine qt6.qtsvg qt6.qtwayland sqlite
+          qt6.qtbase qt6.qtdeclarative qt6.qtwebengine qt6.qtsvg qt6.qtwayland sqlite openssl
           kdePackages.kirigami kdePackages.qqc2-desktop-style (bigscreen-ui pkgs)
         ];
         nativeCheckInputs = with pkgs; [ desktop-file-utils appstream ];

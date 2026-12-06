@@ -28,6 +28,8 @@ include(GNUInstallDirs)
 
 # Fail here, with package names, rather than deep inside Cargo.
 find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Network Qml Quick WebEngineQuick Svg)
+# The settings backup's password protection (PBKDF2, AES-GCM) comes from the system's libcrypto.
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 # Qt 6.11 is what Plasma Bigscreen and KDE's TV components build on; older web engines also miss a year of fixes.
 set(SOFA_QT_MIN 6.11)
 if(Qt6_VERSION VERSION_LESS SOFA_QT_MIN)

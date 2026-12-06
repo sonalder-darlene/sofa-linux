@@ -11,6 +11,7 @@ pub mod ads;
 pub mod arrangement;
 pub(crate) mod authority;
 pub mod background;
+pub mod backup;
 pub mod blocked;
 pub mod bookmark_file;
 pub mod clearing;

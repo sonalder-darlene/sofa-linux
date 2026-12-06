@@ -89,6 +89,7 @@ fn main() {
             "src/bookmark_fetch_object.rs",
             "src/video_object.rs",
             "src/webapps_object.rs",
+            "src/backup_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")
@@ -105,6 +106,7 @@ fn main() {
         .cpp_file("cpp/sofa/pinhash.cpp")
         .cpp_file("cpp/sofa/fetcher.cpp")
         .cpp_file("cpp/sofa/standin.cpp")
+        .cpp_file("cpp/sofa/backupcrypto.cpp")
         .qt_module("Quick")
         .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")
@@ -112,4 +114,6 @@ fn main() {
         // For Custom DNS's own questions and the PIN's hash (QPasswordDigestor).
         .qt_module("Network")
         .build();
+    // The settings backup's password protection (PBKDF2 and AES-GCM), from the system's crypto library.
+    println!("cargo::rustc-link-lib=crypto");
 }

@@ -551,7 +551,7 @@ impl qobject::Library {
 }
 
 /// A local file from a path or a `file:` URL (as a file dialog gives it).
-fn local_path(path: &str) -> Option<PathBuf> {
+pub(crate) fn local_path(path: &str) -> Option<PathBuf> {
     if path.starts_with("file:") {
         return url::Url::parse(path).ok()?.to_file_path().ok();
     }
@@ -560,7 +560,7 @@ fn local_path(path: &str) -> Option<PathBuf> {
 }
 
 /// `dir/stem.ext`, or `dir/stem (1).ext` and so on when the name is taken.
-fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub(crate) fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;
@@ -569,7 +569,7 @@ fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
 }
 
 /// `YYYY-MM-DD` of `ms` in UTC (the civil-from-days algorithm), for file names.
-fn utc_date(ms: i64) -> String {
+pub(crate) fn utc_date(ms: i64) -> String {
     let days = ms.div_euclid(86_400_000);
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

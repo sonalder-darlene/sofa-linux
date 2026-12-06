@@ -39,7 +39,7 @@ use sofa_core::pointer_sites::{self, KeysToPage};
 use crate::paths;
 
 /// The file the sites are kept in, in Sofa's configuration folder.
-const FILE: &str = "keys-to-page.txt";
+pub(crate) const FILE: &str = "keys-to-page.txt";
 
 /// State behind [`qobject::PointerSites`].
 #[derive(Debug)]
