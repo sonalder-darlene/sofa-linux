@@ -38,6 +38,7 @@ fn main() {
         "qml/HistoryScreen.qml",
         "qml/KeyboardShortcuts.qml",
         "qml/ListRow.qml",
+        "qml/LoadingBar.qml",
         "qml/LongTextDialog.qml",
         "qml/PageSwitches.qml",
         "qml/PageView.qml",

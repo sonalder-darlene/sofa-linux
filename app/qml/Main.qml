@@ -716,7 +716,7 @@ T.ApplicationWindow {
         case "downloads": openDownloads(); break;
         case "back": if (view && view.canGoBack) { view.goBack(); closeMenu(); } break;
         case "forward": if (view && view.canGoForward) { view.goForward(); closeMenu(); } break;
-        case "reload": if (view) { view.reload(); closeMenu(); } break;
+        case "reload": if (view) { view.loading ? view.stop() : view.reload(); closeMenu(); } break;
         case "address":
             openScreen("search");
             searchScreen.start(currentUrl);
@@ -1014,6 +1014,11 @@ T.ApplicationWindow {
         anchors.fill: parent
         visible: root.screen === "page"
 
+        LoadingBar {
+            z: 9
+            view: root.currentView
+        }
+
         Pointer {
             id: pointer
             anchors.fill: parent
@@ -1081,6 +1086,7 @@ T.ApplicationWindow {
             canGoForward: root.currentView ? root.currentView.canGoForward : false
             pointerOn: root.pointerOn
             zoom: root.currentView ? root.currentView.zoomFactor : 1
+            loading: root.currentView ? root.currentView.loading : false
             tabs: {
                 root.revision;
                 const ids = root.order.order();

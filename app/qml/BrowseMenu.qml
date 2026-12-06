@@ -32,6 +32,8 @@ FocusScope {
     // A pop-up or redirect was just blocked: "Allow once" shows.
     property bool allowPending: false
     property real zoom: 1
+    // The page in sight is loading: Reload becomes Stop.
+    property bool loading: false
 
     signal action(string name)
     signal tabChosen(int id)
@@ -317,7 +319,13 @@ FocusScope {
                 MenuButton { objectName: "playIn"; icon.name: "applications-multimedia"; text: qsTr("Play in…"); available: menu.webPage }
                 MenuButton { objectName: "back"; icon.name: "go-previous"; text: qsTr("Back"); available: menu.canGoBack }
                 MenuButton { objectName: "forward"; icon.name: "go-next"; text: qsTr("Forward"); available: menu.canGoForward }
-                MenuButton { objectName: "reload"; icon.name: "view-refresh"; text: qsTr("Reload") }
+                MenuButton {
+                    objectName: "reload"
+                    slotLabel: qsTr("Reload")
+                    slotIcon: "view-refresh"
+                    icon.name: menu.loading ? "process-stop" : "view-refresh"
+                    text: menu.loading ? qsTr("Stop") : qsTr("Reload")
+                }
                 MenuButton {
                     objectName: "bookmark"
                     slotLabel: qsTr("Bookmark")
