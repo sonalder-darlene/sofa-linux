@@ -3,7 +3,8 @@
 // Bookmarks, in folders: a folder's own folders (A to Z) and then its bookmarks (newest first), with an Up row inside
 // a folder. OK opens; OK held or Menu lists what can be done (folder: Move, Rename, Delete; bookmark: Move, Delete).
 // Back retraces every step taken in the screen, then leaves it. The header has New folder, Import or export and
-// Delete all. Rows are made only for what is on screen, so thousands of bookmarks open at once.
+// Delete all, and inside a folder Delete folder. Rows are made only for what is on screen, so thousands of bookmarks
+// open at once.
 
 import QtQuick
 import QtQuick.Dialogs
@@ -197,6 +198,33 @@ BigscreenUI.Page {
         }, 0);
     }
 
+    // Deletes the folder on screen with what is in it, asking first when it holds anything, then shows the folder it
+    // was in, on the row where it was.
+    function deleteThisFolder() {
+        const id = folderId;
+        const parent = folder.path.length > 1 ? folder.path[folder.path.length - 2].id : 0;
+        const go = () => {
+            Library.deleteFolder(id);
+            screen.say(qsTr("Folder deleted"));
+            // A Back that would have gone to that folder has nothing left to do.
+            if (trail.length > 0 && trail[trail.length - 1].folder === parent) {
+                trail.pop();
+            }
+            load(parent, -1);
+        };
+        const c = JSON.parse(Library.folderContents(id));
+        if (c.folders === 0 && c.bookmarks === 0) {
+            go();
+            return;
+        }
+        choice.ask(qsTr("Delete %1 and what is in it (%2)?").arg(folder.title).arg(contents(c.folders, c.bookmarks)), "",
+                   [{ text: qsTr("Cancel"), value: false }, { text: qsTr("Delete"), value: true }], yes => {
+            if (yes) {
+                go();
+            }
+        }, 0);
+    }
+
     // Asks a name and makes a folder in `parent`; `made(id)` runs with the new folder.
     function askNewFolder(parent, made) {
         text.ask({ title: qsTr("New folder"), placeholder: qsTr("New folder") }, typed => {
@@ -334,6 +362,12 @@ BigscreenUI.Page {
                             list.forceActiveFocus();
                         }
                     })
+                }
+                BigscreenUI.Button {
+                    visible: screen.folderId !== 0
+                    icon.name: "edit-delete"
+                    text: qsTr("Delete folder")
+                    onClicked: screen.deleteThisFolder()
                 }
                 BigscreenUI.Button {
                     icon.name: "document-import"

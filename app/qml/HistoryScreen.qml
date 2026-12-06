@@ -116,6 +116,18 @@ BigscreenUI.Page {
             Accessible.name: qsTr("History")
 
             Keys.onUpPressed: currentIndex <= 0 ? deleteAllButton.forceActiveFocus() : decrementCurrentIndex()
+            // Channel and page keys move a screen at a time.
+            Keys.onPressed: event => {
+                const rowHeight = currentItem ? currentItem.height + spacing : Kirigami.Units.gridUnit * 4;
+                const page = Math.max(1, Math.floor(height / rowHeight) - 1);
+                if (event.key === Qt.Key_PageDown || event.key === Qt.Key_ChannelDown) {
+                    currentIndex = Math.min(count - 1, currentIndex + page);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_ChannelUp) {
+                    currentIndex = Math.max(0, currentIndex - page);
+                    event.accepted = true;
+                }
+            }
 
             section.property: "day"
             section.delegate: BigscreenUI.Label {

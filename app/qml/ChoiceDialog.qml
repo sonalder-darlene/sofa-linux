@@ -91,6 +91,24 @@ BigscreenUI.Dialog {
             // Skips answers that can't be picked.
             Keys.onUpPressed: move(-1)
             Keys.onDownPressed: move(1)
+            // Channel and page keys move a screen at a time (a long list of folders to move to), past answers that
+            // can't be picked.
+            Keys.onPressed: event => {
+                const down = event.key === Qt.Key_PageDown || event.key === Qt.Key_ChannelDown;
+                if (!down && event.key !== Qt.Key_PageUp && event.key !== Qt.Key_ChannelUp) {
+                    return;
+                }
+                event.accepted = true;
+                const rowHeight = currentItem ? currentItem.height + spacing : Kirigami.Units.gridUnit * 3;
+                const page = Math.max(1, Math.floor(height / rowHeight) - 1);
+                const to = Math.max(0, Math.min(count - 1, currentIndex + (down ? page : -page)));
+                for (let i = to; down ? i > currentIndex : i < currentIndex; i += down ? -1 : 1) {
+                    if (dialog.options[i].enabled !== false) {
+                        currentIndex = i;
+                        return;
+                    }
+                }
+            }
             function move(delta) {
                 let i = currentIndex + delta;
                 while (i >= 0 && i < count && dialog.options[i].enabled === false) {
