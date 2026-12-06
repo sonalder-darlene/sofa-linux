@@ -34,6 +34,9 @@ BigscreenUI.Page {
     signal exitRequested()
     signal tileHeld(var tile)
     signal addTile()
+    // A web app's card: OK starts it, OK held asks what to do with it.
+    signal launchApp(string id)
+    signal appHeld(var app)
     // Back on the start page (when no tile is being carried).
     signal backPressed()
     // A keyboard typed `text` here: a search or address starts with it.
@@ -47,6 +50,7 @@ BigscreenUI.Page {
     readonly property int bookmarkSlots: layout.bookmarkSlots
 
     property var tiles: []
+    property var apps: []
     property var mostVisited: []
     property var bookmarkCards: []
     // The Quick access tile being carried with Left and Right, or -1.
@@ -155,6 +159,8 @@ BigscreenUI.Page {
         const t = JSON.parse(Library.tiles());
         tiles = !quickRow.shownByUser ? [] : t.map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url, holdable: true }))
                  .concat([{ kind: "add", id: -1, title: qsTr("Add site"), icon: "list-add" }]);
+        apps = !appsRow.shownByUser ? [] : JSON.parse(WebApps.list())
+            .map(a => ({ kind: "app", id: a.id, title: a.name, url: a.url, iconFile: a.icon, holdable: true }));
         mostVisited = privateMode || !mostRow.shownByUser ? [] : JSON.parse(Library.mostVisited(10))
             .map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url }));
         const b = JSON.parse(Library.startBookmarks(bookmarkSlots));
@@ -188,13 +194,14 @@ BigscreenUI.Page {
     // The rails by the id each is arranged under (the lines of Bookmarks move together), and in the user's order.
     readonly property var railsById: [
         { id: "quick_access", icon: "go-home", rail: quickRow },
+        { id: "apps", icon: "applications-other", rail: appsRow },
         { id: "most_visited", icon: "view-history", rail: mostRow },
         { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow },
         { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow2 },
         { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow3 },
         { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow4 }
     ]
-    property var railOrder: [quickRow, mostRow, bookmarkRow, bookmarkRow2, bookmarkRow3, bookmarkRow4]
+    property var railOrder: [quickRow, appsRow, mostRow, bookmarkRow, bookmarkRow2, bookmarkRow3, bookmarkRow4]
     // The rows that have cards, top to bottom.
     readonly property var rows: railOrder.filter(r => r.count > 0)
 
@@ -258,6 +265,8 @@ BigscreenUI.Page {
             openBookmarks(0);
         } else if (item.kind === "add") {
             addTile();
+        } else if (item.kind === "app") {
+            launchApp(item.id);
         }
     }
 
@@ -299,6 +308,16 @@ BigscreenUI.Page {
         movingTile = -1;
     }
 
+    // An app added or removed (here or from a page's menu) shows at once.
+    Connections {
+        target: WebApps
+        function onChanged() {
+            if (page.visible) {
+                page.refresh();
+            }
+        }
+    }
+
     // As chosen in Settings → Start page background; freed of its picture while a page is in front.
     background: StartBackground {
         id: backdrop
@@ -332,6 +351,7 @@ BigscreenUI.Page {
         url: modelData.url || ""
         detail: modelData.detail || ""
         iconName: modelData.icon || ""
+        iconFile: modelData.iconFile || ""
         holdable: modelData.holdable === true
     }
 
@@ -419,6 +439,16 @@ BigscreenUI.Page {
                     event.accepted = page.movingTile >= 0;
                     if (event.accepted) page.carry(page.movingTile + 1);
                 }
+            }
+        }
+
+        CardRail {
+            id: appsRow
+            title: qsTr("Apps")
+            model: page.apps
+            delegate: Card {
+                onClicked: page.open(appsRow, modelData, index)
+                onHeld: page.appHeld(modelData)
             }
         }
 

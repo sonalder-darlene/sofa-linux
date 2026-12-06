@@ -3,6 +3,7 @@
 
 _arguments -S \
     '--windowed[start in a window instead of full screen]' \
+    '(- :)--app[open a web app added with Add as app]:ID:' \
     '(- :)--check[print what this build can play (codecs, DRM) and exit]' \
     '(- :)--fetch[fetch the file at URL the way Sofa fetches its own files and exit]:URL:_urls' \
     '(- :)'{-h,--help}'[print the help and exit]' \

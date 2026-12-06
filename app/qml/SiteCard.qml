@@ -15,6 +15,8 @@ BigscreenUI.MediaCard {
     property string detail: ""
     // A theme icon instead of a site (folders, "Add site", "All bookmarks").
     property string iconName: ""
+    // A web app's icon file (a file address), drawn instead of the engine's site icon.
+    property string iconFile: ""
     property bool holdable: false
     // Being carried with Left and Right (Quick access "Move").
     property bool moving: false
@@ -73,6 +75,7 @@ BigscreenUI.MediaCard {
                 height: width
                 url: card.url
                 title: card.title
+                file: card.iconFile
             }
         }
 

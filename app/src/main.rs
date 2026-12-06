@@ -27,6 +27,7 @@ mod session_object;
 mod shell;
 mod site_filters_object;
 mod video_object;
+mod webapps_object;
 
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
@@ -80,6 +81,15 @@ fn main() -> ExitCode {
 }
 
 fn run(options: &Options) -> ExitCode {
+    // A web app (`--app`): only one on the saved list, before anything is set up for it.
+    let web_app = match options.app.as_deref().map(webapps_object::open_current).transpose() {
+        Ok(app) => app,
+        Err(message) => {
+            eprintln!("{}", options::usage_error(&message));
+            return ExitCode::from(2);
+        }
+    };
+
     shell::ffi::init_web_engine();
 
     let mut app = QGuiApplication::new();
@@ -91,9 +101,11 @@ fn run(options: &Options) -> ExitCode {
     app_ref.as_mut().set_organization_name(&QString::default());
     app_ref.as_mut().set_application_name(&QString::from(APP_ID));
     app_ref.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
-    app_ref.as_mut().set_application_display_name(&QString::from("Sofa"));
-    // Lets the compositor match the window to its .desktop file (icon, name, Bigscreen's task list).
-    QGuiApplication::set_desktop_file_name(&QString::from(APP_ID));
+    app_ref.as_mut().set_application_display_name(&QString::from(web_app.map_or("Sofa", |a| a.name.as_str())));
+    // Lets the compositor match the window to its .desktop file (icon, name, Bigscreen's task list). A web app has
+    // a launcher, a window and a single-instance name of its own.
+    let desktop_id = web_app.map_or_else(|| APP_ID.to_owned(), |a| a.id.desktop_id(APP_ID));
+    QGuiApplication::set_desktop_file_name(&QString::from(desktop_id.as_str()));
 
     if options.mode == Mode::Fetch {
         return fetch_and_report(options.start.as_deref().unwrap_or_default(), app_ref);
@@ -116,12 +128,16 @@ fn run(options: &Options) -> ExitCode {
         }
         _ => {
             paths::make_own_folders_private();
-            let start_url = options.start.as_deref().map(start_address).unwrap_or_default();
+            let start_url = match web_app {
+                Some(app) => app.start_url.clone(),
+                None => options.start.as_deref().map(start_address).unwrap_or_default(),
+            };
+            let profile_name = web_app.map_or_else(|| PROFILE_NAME.to_owned(), |a| a.id.profile_name());
             // Before the profile exists: its page script says where ad blocking is on.
             read_ad_choices();
             let first = shell::ffi::prepare_engine(
                 engine_ref.as_mut(),
-                &QString::from(PROFILE_NAME),
+                &QString::from(profile_name.as_str()),
                 shell::RequestPolicy::new(request_policy().clone()),
                 &QString::from(start_url.as_str()),
                 !options.windowed,
@@ -130,6 +146,9 @@ fn run(options: &Options) -> ExitCode {
             if !first {
                 // The Sofa already running opens it.
                 return ExitCode::SUCCESS;
+            }
+            if web_app.is_none() {
+                webapps_object::remove_left_behind();
             }
             start_ad_blocker();
             // Before the first page loads: the chosen DNS services look its name up.
@@ -150,7 +169,10 @@ fn run(options: &Options) -> ExitCode {
         // The window, its pages and the web profile go with the QML engine. Only then can what "Clear browsing data
         // on exit" promises be removed for good.
         drop(engine);
-        browsing_data::at_exit(PROFILE_NAME);
+        match web_app {
+            Some(app) => webapps_object::at_app_exit(app),
+            None => browsing_data::at_exit(PROFILE_NAME),
+        }
     }
     // Qt's exit codes are small; anything outside 0–255 is a failure all the same.
     u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)

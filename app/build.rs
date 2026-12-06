@@ -88,6 +88,7 @@ fn main() {
             "src/site_filters_object.rs",
             "src/bookmark_fetch_object.rs",
             "src/video_object.rs",
+            "src/webapps_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")

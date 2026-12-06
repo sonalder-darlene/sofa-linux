@@ -120,6 +120,10 @@ pub mod ffi {
 }
 
 fn profile_to_open(base: &ffi::QString) -> ffi::QString {
+    // A web app's profile is its own: the browser's clearing never moves it.
+    if crate::webapps_object::current().is_some() {
+        return base.clone();
+    }
     ffi::QString::from(crate::browsing_data::at_start(&String::from(base)).as_str())
 }
 

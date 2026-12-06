@@ -36,6 +36,13 @@ This is what happens when Sofa is the default browser and another program opens 
 Start in a window instead of full screen.
 F11 switches between the two while Sofa runs.
 .TP
+.B \-\-app \fIID\fR
+Open the web app
+.I ID
+(one added with Add as app in Sofa's menu) in a window of its own, with its own cookies and site data.
+Each app runs on its own; a second launch of the same app brings its window to the front.
+Its launcher in the applications menu runs this.
+.TP
 .B \-\-check
 Print what this build runs on and can play, then exit: the versions of Sofa, Qt and the web engine and how far the
 engine's security fixes reach, the display platform, whether the engine's sandbox is on, and which video and audio

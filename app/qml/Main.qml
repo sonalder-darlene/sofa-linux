@@ -76,6 +76,10 @@ T.ApplicationWindow {
     // theme are darkened.
     property real pageZoom: Core.pageZoom(Session.value("text_zoom"))
     property bool darkPages: Session.value("dark_pages") === "true"
+    // A web app's own window (`--app`): {id, name, url}, else null. One tab with the app's site, no start page, no
+    // session or history kept, a shorter menu.
+    readonly property var webApp: WebApps.current() !== "" ? JSON.parse(WebApps.current()) : null
+    readonly property bool appMode: webApp !== null
 
     // Anything Sofa asks over the page or the start page: while one is up the arrows and OK belong to it.
     readonly property bool dialogOpen: playIn.asking || downloadList.asking || linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
@@ -90,7 +94,7 @@ T.ApplicationWindow {
     // takes the focus back): the next Back opens the menu instead of trying again.
     property bool fieldStuck: false
 
-    title: (revision, currentTab && currentTab.title !== "" && screen === "page" ? currentTab.title + " — Sofa" : "Sofa")
+    title: appMode ? webApp.name : (revision, currentTab && currentTab.title !== "" && screen === "page" ? currentTab.title + " — Sofa" : "Sofa")
     width: Kirigami.Units.gridUnit * 64
     height: Kirigami.Units.gridUnit * 36
     color: Kirigami.Theme.backgroundColor
@@ -173,7 +177,8 @@ T.ApplicationWindow {
         function onOpenRequested(text) {
             root.raise();
             root.requestActivate();
-            if (text === "") {
+            // A web app opens only its own site; a second launch just brings it up.
+            if (text === "" || root.appMode) {
                 return;
             }
             const url = text.toLowerCase().startsWith("file:") ? text : Session.resolveAddress(text);
@@ -288,6 +293,15 @@ T.ApplicationWindow {
     }
 
     function showStart() {
+        // A web app has no start page: its first page instead.
+        if (appMode) {
+            if (currentTab && currentTab.url !== "") {
+                showPage();
+            } else {
+                openInCurrent(webApp.url);
+            }
+            return;
+        }
         menuShown = false;
         screenTrail = [];
         screen = "start";
@@ -573,6 +587,11 @@ T.ApplicationWindow {
     }
 
     function goHome() {
+        // Home in a web app closes it, as on a TV's other apps.
+        if (appMode) {
+            quit();
+            return;
+        }
         showStart();
     }
 
@@ -589,6 +608,9 @@ T.ApplicationWindow {
         menu.allowPending = currentView !== null && currentView.guard.pending() !== "";
         if (menu.allowPending) {
             menu.lastFocused = "allowOnce";
+        } else if (appMode && !(currentView && currentView.canGoBack)) {
+            // On a web app's first page the menu opens on Close app: Back, then OK leaves it.
+            menu.lastFocused = "home";
         }
         menuShown = true;
         menu.show();
@@ -626,7 +648,7 @@ T.ApplicationWindow {
             currentView.fullScreenCancelled();
         } else if (pointer.scrollMode) {
             pointer.setScrollMode(false);
-        } else if (currentView && currentView.canGoBack && Session.value("back_goes_back") === "true") {
+        } else if (currentView && currentView.canGoBack && (appMode || Session.value("back_goes_back") === "true")) {
             currentView.goBack();
         } else {
             openMenu();
@@ -751,6 +773,7 @@ T.ApplicationWindow {
                 notify(menu.bookmarked ? qsTr("Bookmarked") : qsTr("Bookmark removed"));
             }
             break;
+        case "app": addAsApp(); break;
         case "pin":
             if (Session.isWebUrl(currentUrl)) {
                 Library.addTile(currentTab.title, currentUrl);
@@ -781,6 +804,51 @@ T.ApplicationWindow {
         case "zoomReset": if (view) view.zoomFactor = pageZoom; break;
         case "settings": openSettings(); break;
         }
+    }
+
+    // Add as app: the page in sight becomes a web app, with a launcher on the TV's home screen and a card in the
+    // start page's Apps row. Its manifest and icon are fetched the way Sofa fetches its own files. Not from private
+    // browsing; asks for the parental PIN when one is set.
+    function addAsApp() {
+        const view = currentView;
+        if (!view || privateMode || !Session.isWebUrl(currentUrl)) {
+            return;
+        }
+        withPin(qsTr("Add as app"), false, () => {
+            closeMenu();
+            view.runJavaScript(WebApps.reportScript(), WebEngineScript.ApplicationWorld, report => {
+                const why = WebApps.add(view.url.toString(), view.title, typeof report === "string" ? report : "");
+                notify(why !== "" ? why : qsTr("Adding as an app…"));
+            });
+        });
+    }
+
+    Connections {
+        target: WebApps
+        function onAdded(name, launcher) {
+            root.notify(launcher ? qsTr("%1 is now an app: on the home screen and in Sofa's start page").arg(name)
+                                 : qsTr("%1 is now an app in Sofa's start page").arg(name));
+        }
+        function onFailed(why) {
+            root.notify(why);
+        }
+    }
+
+    // A web app's card on the start page: OK starts it in its own window.
+    function launchApp(id) {
+        if (!WebApps.launch(id)) {
+            notify(qsTr("This app can't be started"));
+        }
+    }
+
+    function askApp(app) {
+        tileMenu.ask(app.title, app.url, [{ text: qsTr("Remove app"), detail: qsTr("Its launcher, sign-ins and site data go too"), value: "remove" }],
+            value => withPin(qsTr("Remove a web app"), false, () => {
+                const why = WebApps.remove(app.id);
+                notify(why !== "" ? why : qsTr("%1 removed").arg(app.title));
+                startPage.refresh();
+                startPage.focusFirst();
+            }));
     }
 
     // Ad blocking off or back on for the site in sight, then the page loads again under the new rule, past the cache:
@@ -927,6 +995,10 @@ T.ApplicationWindow {
 
     function saveNow() {
         saveTimer.stop();
+        // A web app's window keeps no session: it always opens on its site.
+        if (appMode) {
+            return;
+        }
         const ids = normalOrder.order();
         const current = normalOrder.current();
         Session.saveTabs(JSON.stringify(ids.map(id => tabs[id] ? tabs[id].url : "")), Math.max(0, ids.indexOf(current)));
@@ -952,6 +1024,11 @@ T.ApplicationWindow {
             root.showFullScreen();
         } else {
             root.show();
+        }
+        if (appMode) {
+            selectTab(addTab(webApp.url, -1));
+            showPage();
+            return;
         }
         const saved = JSON.parse(Session.savedTabs());
         let inSight = -1;
@@ -1121,6 +1198,7 @@ T.ApplicationWindow {
             focus: root.menuShown
             address: root.currentUrl
             privateMode: root.privateMode
+            appMode: root.appMode
             canGoBack: root.currentView ? root.currentView.canGoBack : false
             canGoForward: root.currentView ? root.currentView.canGoForward : false
             pointerOn: root.pointerOn
@@ -1386,6 +1464,8 @@ T.ApplicationWindow {
                 startPage.focusFirst();
             }
         })
+        onLaunchApp: id => root.launchApp(id)
+        onAppHeld: app => root.askApp(app)
         onAddTile: root.editTile(null)
     }
 

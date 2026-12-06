@@ -181,7 +181,7 @@ BigscreenUI.ScrollablePage {
 
     function askClearNow() {
         choice.ask(qsTr("Clear browsing data now"),
-                   qsTr("Delete cookies, site storage, cache, history, saved site icons and where you stopped videos? Bookmarks, Quick access and the sites you allowed in Site filters are kept. Open pages load again."),
+                   qsTr("Delete cookies, site storage, cache, history, saved site icons and where you stopped videos? Bookmarks, Quick access, the sites you allowed in Site filters and web apps (with what they keep, such as sign-ins) are kept. Open pages load again."),
                    [{ text: qsTr("Clear"), value: true }, { text: qsTr("Cancel"), value: false }],
                    clear => {
             if (clear) {
@@ -195,7 +195,7 @@ BigscreenUI.ScrollablePage {
     function askPin() {
         if (!Lock.active) {
             choice.ask(qsTr("Parental PIN"),
-                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• lets a site through Site filters\n• turns private browsing on\n• deletes History\n• imports bookmarks\n• sets a picture from a page as the start page background\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
+                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• lets a site through Site filters\n• turns private browsing on\n• deletes History\n• imports bookmarks\n• sets a picture from a page as the start page background\n• adds or removes a web app\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
                        [{ text: qsTr("Choose a PIN"), value: true }],
                        () => pinPad.choose(ok => {
                            pinRow.forceActiveFocus();
@@ -497,7 +497,7 @@ BigscreenUI.ScrollablePage {
             id: pinRow
             icon.name: "object-locked"
             text: qsTr("Parental PIN")
-            description: qsTr("Asks for a PIN before Settings open, blocking is turned off, private browsing starts, History is deleted, bookmarks are imported or a page's picture becomes the start page background")
+            description: qsTr("Asks for a PIN before Settings open, blocking is turned off, private browsing starts, History is deleted, bookmarks are imported, a page's picture becomes the start page background or a web app is added or removed")
             value: Lock.active ? qsTr("On") : ""
             onClicked: {
                 screen.lastRow = pinRow;
@@ -534,7 +534,7 @@ BigscreenUI.ScrollablePage {
             Layout.fillWidth: true
             icon.name: "edit-clear-history"
             text: qsTr("Clear browsing data on exit")
-            description: qsTr("Cookies, site storage, cache, history, where you stopped videos and the open tabs")
+            description: qsTr("Cookies, site storage, cache, history, where you stopped videos and the open tabs. Web apps keep theirs.")
             checked: screen.clearOnExit
             onToggled: {
                 Session.setValue("clear_on_exit", checked ? "true" : "false");

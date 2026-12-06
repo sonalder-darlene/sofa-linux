@@ -19,17 +19,23 @@ Item {
 
     // Whether a press on `link` and `image` (either may be "") has a menu.
     function offers(link, image) {
-        return LinkMenu.actions(link, image) !== "";
+        return actionsFor(link, image).length > 0;
+    }
+
+    // What the menu offers. A web app's window has no start page to set a background on.
+    function actionsFor(link, image) {
+        return LinkMenu.actions(link, image).split(",").filter(id => id !== "" && !(main.appMode && id === "set_background"));
     }
 
     function ask(link, text, image) {
-        const ids = LinkMenu.actions(link, image).split(",").filter(id => id !== "");
+        const ids = actionsFor(link, image);
         if (ids.length === 0) {
             return;
         }
         const options = ids.map(id => ({ text: label(id), value: id }));
-        // Kept from earlier versions of Sofa for Linux: a web link can be bookmarked from here.
-        if (Session.isWebUrl(link)) {
+        // Kept from earlier versions of Sofa for Linux: a web link can be bookmarked from here (not in a web app's
+        // window: bookmarks are the browser's).
+        if (Session.isWebUrl(link) && !main.appMode) {
             options.push({ text: Library.isBookmarked(link) ? qsTr("Remove bookmark") : qsTr("Bookmark link"), value: "bookmark" });
         }
         const title = LinkMenu.title(link, image);
@@ -38,7 +44,8 @@ Item {
 
     function label(id) {
         switch (id) {
-        case "open_new_tab": return qsTr("Open in new tab");
+        // A web app's window has one page: the link opens in the browser.
+        case "open_new_tab": return main.appMode ? qsTr("Open in Sofa") : qsTr("Open in new tab");
         case "open_elsewhere": return qsTr("Open in another app");
         case "copy_link": return qsTr("Copy link");
         case "download_link": return qsTr("Download link");
@@ -53,7 +60,14 @@ Item {
     function act(id, link, text, image) {
         const view = main.currentView;
         switch (id) {
-        case "open_new_tab": main.openInNewTab(link); break;
+        case "open_new_tab":
+            if (main.appMode) {
+                WebApps.openInBrowser(link);
+                main.notify(qsTr("Opened in Sofa"));
+            } else {
+                main.openInNewTab(link);
+            }
+            break;
         case "open_elsewhere": if (!siteFiltered(link, false)) Qt.callLater(() => openElsewhere(link)); break;
         case "copy_link": clipboard.put(link); main.notify(qsTr("Link copied")); break;
         // The engine saves what the menu was opened on.

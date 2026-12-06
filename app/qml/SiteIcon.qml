@@ -13,6 +13,8 @@ Item {
     property string title: ""
     // A theme icon name instead of a site (folders, "Add site", "All bookmarks").
     property string iconName: ""
+    // A picture kept on this computer instead of the engine's (a web app's icon), as a file address.
+    property string file: ""
 
     readonly property string letter: {
         const t = title.trim();
@@ -58,7 +60,7 @@ Item {
         id: favicon
         anchors.fill: parent
         visible: icon.iconName === "" && icon.hasFavicon
-        source: icon.iconName === "" && icon.url !== "" ? "image://favicon/" + icon.url : ""
+        source: icon.iconName !== "" ? "" : icon.file !== "" ? icon.file : icon.url !== "" ? "image://favicon/" + icon.url : ""
         sourceSize.width: width
         sourceSize.height: height
         asynchronous: true

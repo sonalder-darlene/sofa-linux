@@ -15,6 +15,8 @@ Item {
 
     // A keyboard's shortcuts act on a page or the start page, never over a dialog.
     readonly property bool shortcutsOn: (main.screen === "page" || main.screen === "start") && !main.dialogOpen
+    // The address and tab shortcuts: not in a web app's window, which has one page and no address.
+    readonly property bool browserOn: shortcutsOn && !main.appMode
 
     Shortcut {
         sequence: "F11"
@@ -49,28 +51,28 @@ Item {
     // A keyboard's shortcuts, as in desktop browsers (shortcutsOn above).
     Shortcut {
         sequences: ["Ctrl+L", "F6"]
-        enabled: shortcuts.shortcutsOn
+        enabled: shortcuts.browserOn
         onActivated: main.screen === "page" ? main.menuAction("address") : shortcuts.startSearchRequested()
     }
     Shortcut {
         sequence: "Ctrl+T"
-        enabled: shortcuts.shortcutsOn
+        enabled: shortcuts.browserOn
         onActivated: main.newTab()
     }
     Shortcut {
         sequence: "Ctrl+W"
-        enabled: shortcuts.shortcutsOn
+        enabled: shortcuts.browserOn
         onActivated: main.closeTabs([main.currentId])
     }
     Shortcut {
         sequences: ["Ctrl+Tab", "Ctrl+PgDown"]
-        enabled: shortcuts.shortcutsOn
+        enabled: shortcuts.browserOn
         onActivated: main.stepTab(1)
     }
     Shortcut {
         // Shift+Tab arrives as Backtab, with or without Shift among the modifiers.
         sequences: ["Ctrl+Shift+Tab", "Ctrl+Shift+Backtab", "Ctrl+Backtab", "Ctrl+PgUp"]
-        enabled: shortcuts.shortcutsOn
+        enabled: shortcuts.browserOn
         onActivated: main.stepTab(-1)
     }
     Shortcut {

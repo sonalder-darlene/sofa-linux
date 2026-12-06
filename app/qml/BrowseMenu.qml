@@ -24,6 +24,8 @@ FocusScope {
     property bool bookmarked: false
     property bool pointerOn: true
     property bool privateMode: false
+    // In a web app's window: no address, tabs or browser screens; Home closes the app.
+    property bool appMode: false
     // The page in sight is a web page, and ad blocking is on for its site.
     property bool webPage: false
     property bool adBlockOn: true
@@ -149,6 +151,7 @@ FocusScope {
         RowLayout {
             id: strip
             Layout.fillWidth: true
+            visible: !menu.appMode
             spacing: Kirigami.Units.largeSpacing
 
             BigscreenUI.Button {
@@ -304,7 +307,9 @@ FocusScope {
                     property string slotLabel: text
                     property string slotIcon: icon.name
                     property bool shownByUser: true
-                    visible: shownByUser
+                    // False for a button a web app's window doesn't have.
+                    property bool inApp: true
+                    visible: shownByUser && (inApp || !menu.appMode)
                     opacity: available ? 1 : 0.4
                     Accessible.name: text
                     onActiveFocusChanged: if (activeFocus) {
@@ -314,7 +319,13 @@ FocusScope {
                     onClicked: if (available) menu.action(objectName)
                 }
 
-                MenuButton { objectName: "home"; icon.name: "go-home"; text: qsTr("Home") }
+                MenuButton {
+                    objectName: "home"
+                    icon.name: menu.appMode ? "window-close" : "go-home"
+                    text: menu.appMode ? qsTr("Close app") : qsTr("Home")
+                    slotLabel: qsTr("Home")
+                    slotIcon: "go-home"
+                }
                 MenuButton { objectName: "watch"; icon.name: "media-playback-start"; text: qsTr("Watch"); available: menu.webPage }
                 MenuButton { objectName: "playIn"; slot: "play_in"; icon.name: "applications-multimedia"; text: qsTr("Play in…"); available: menu.webPage }
                 MenuButton { objectName: "back"; icon.name: "go-previous"; text: qsTr("Back"); available: menu.canGoBack }
@@ -329,15 +340,23 @@ FocusScope {
                 MenuButton { objectName: "find"; icon.name: "edit-find"; text: qsTr("Find in page"); available: menu.webPage }
                 MenuButton {
                     objectName: "bookmark"
+                    inApp: false
                     slotLabel: qsTr("Bookmark")
                     slotIcon: "non-starred-symbolic"
                     icon.name: menu.bookmarked ? "starred-symbolic" : "non-starred-symbolic"
                     text: menu.bookmarked ? qsTr("Bookmarked") : qsTr("Bookmark")
                     checked: menu.bookmarked
                 }
-                MenuButton { objectName: "pin"; icon.name: "list-add"; text: qsTr("Add to start page") }
-                MenuButton { objectName: "bookmarks"; icon.name: "bookmarks"; text: qsTr("Bookmarks") }
-                MenuButton { objectName: "history"; icon.name: "view-history"; text: qsTr("History") }
+                MenuButton { objectName: "pin"; inApp: false; icon.name: "list-add"; text: qsTr("Add to start page") }
+                MenuButton {
+                    objectName: "app"
+                    inApp: false
+                    icon.name: "applications-other"
+                    text: qsTr("Add as app")
+                    available: menu.webPage && !menu.privateMode
+                }
+                MenuButton { objectName: "bookmarks"; inApp: false; icon.name: "bookmarks"; text: qsTr("Bookmarks") }
+                MenuButton { objectName: "history"; inApp: false; icon.name: "view-history"; text: qsTr("History") }
                 MenuButton { objectName: "downloads"; icon.name: "folder-download"; text: qsTr("Downloads") }
                 MenuButton {
                     objectName: "adblock"
@@ -383,7 +402,7 @@ FocusScope {
                     text: qsTr("Zoom %1 %: press to reset").arg(Math.round(menu.zoom * 100))
                 }
                 MenuButton { objectName: "zoomIn"; slot: "zoom"; icon.name: "zoom-in"; text: qsTr("Larger") }
-                MenuButton { objectName: "settings"; icon.name: "settings-configure"; text: qsTr("Settings") }
+                MenuButton { objectName: "settings"; inApp: false; icon.name: "settings-configure"; text: qsTr("Settings") }
             }
         }
 

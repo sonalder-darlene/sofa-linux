@@ -78,6 +78,11 @@ Item {
             v.goBack();
             return;
         }
+        // A web app's window whose own site is blocked has nothing to go back to: the app closes.
+        if (main.appMode) {
+            main.quit();
+            return;
+        }
         // A tab with no page of its own: the start page.
         if (tab) {
             tab.url = "";

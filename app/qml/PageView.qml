@@ -188,7 +188,7 @@ WebEngineView {
         const failed = failedUrl !== "" && url.toString() === failedUrl;
         t.title = failed ? "" : title;
         main.revision++;
-        if (!t.private && !failed) {
+        if (!t.private && !failed && !main.appMode) {
             Library.updateTitle(url.toString(), title);
         }
     }
@@ -221,6 +221,12 @@ WebEngineView {
             return;
         }
         if (guard.window(target, opener, link)) {
+            // A web app's window keeps to its site: a window to another one opens in the browser.
+            if (!WebApps.inScope(target)) {
+                WebApps.openInBrowser(target);
+                main.notify(qsTr("Opened in Sofa"));
+                return;
+            }
             // The window came from a press, so its redirects are the user's too.
             guard.userNavigation();
             url = target;
@@ -341,6 +347,13 @@ WebEngineView {
                 return;
             }
         }
+        // A web app's window keeps to its site: a link pressed to another site opens in the browser.
+        if (type === WebEngineNavigationRequest.LinkClickedNavigation && !WebApps.inScope(request.url.toString())) {
+            request.reject();
+            WebApps.openInBrowser(request.url.toString());
+            main.notify(qsTr("Opened in Sofa"));
+            return;
+        }
         // A redirect keeps what the navigation it belongs to decided.
         if (redirect) {
             return;
@@ -385,7 +398,7 @@ WebEngineView {
             quietLoad = false;
         }
         const t = main.tabs[tabId];
-        if (t && !t.private && countsAsVisit && loadingInfo.status === WebEngineLoadingInfo.LoadSucceededStatus) {
+        if (t && !t.private && !main.appMode && countsAsVisit && loadingInfo.status === WebEngineLoadingInfo.LoadSucceededStatus) {
             Library.recordVisit(title, loadingInfo.url.toString());
         }
     }

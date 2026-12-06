@@ -377,7 +377,7 @@ mod tests {
         assert_eq!(s.get("menu_buttons"), "");
         assert!(!s.set("menu_buttons", &"x,".repeat(600))?);
         assert!(s.set("home_layout", "bookmarks,-most_visited,quick_access;-settings,exit,nonsense;7")?);
-        assert_eq!(s.get("home_layout"), "bookmarks,most_visited,quick_access;;4");
+        assert_eq!(s.get("home_layout"), "bookmarks,most_visited,quick_access,apps;;4");
         assert!(s.set("most_visited", "false")?);
         assert!(!s.set("most_visited", "no")?);
         assert_eq!(s.get("most_visited"), "false");

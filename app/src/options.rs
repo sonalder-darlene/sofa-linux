@@ -13,6 +13,8 @@ ADDRESS to the Sofa already running, which opens it in a new tab.
 
 Options:
       --windowed   start in a window instead of full screen
+      --app ID     open the web app ID (one added with Add as app) in a window of
+                   its own, with its own cookies and site data
       --check      print what this build can play (codecs, DRM) and exit
       --fetch URL  fetch the file at URL the way Sofa fetches its own files (filter
                    lists and the like), say what came back, and exit
@@ -58,6 +60,8 @@ pub struct Options {
     pub windowed: bool,
     /// What to open at start.
     pub start: Option<String>,
+    /// The web app to run (`--app ID`).
+    pub app: Option<String>,
 }
 
 impl Options {
@@ -70,13 +74,18 @@ impl Options {
     where
         I: IntoIterator<Item = String>,
     {
-        let mut options = Self { mode: Mode::Browse, windowed: false, start: None };
+        let mut options = Self { mode: Mode::Browse, windowed: false, start: None, app: None };
         let mut only_addresses = false;
+        let mut wants_app = false;
         for arg in args {
-            if !only_addresses && arg.starts_with('-') {
+            if wants_app {
+                options.app = Some(arg);
+                wants_app = false;
+            } else if !only_addresses && arg.starts_with('-') {
                 match arg.as_str() {
                     "--" => only_addresses = true,
                     "--windowed" => options.windowed = true,
+                    "--app" => wants_app = true,
                     "--check" => options.mode = Mode::Check,
                     "--fetch" => options.mode = Mode::Fetch,
                     "-V" | "--version" => options.mode = Mode::Version,
@@ -88,6 +97,12 @@ impl Options {
             } else {
                 options.start = Some(arg);
             }
+        }
+        if wants_app {
+            return Err("--app needs the id of a web app".to_owned());
+        }
+        if options.app.is_some() && (options.start.is_some() || options.mode != Mode::Browse) {
+            return Err("--app opens a web app and nothing else".to_owned());
         }
         if options.mode == Mode::Fetch && options.start.is_none() {
             return Err("--fetch needs the address of a file".to_owned());
@@ -106,7 +121,7 @@ mod tests {
 
     #[test]
     fn no_arguments_browse_full_screen() {
-        assert_eq!(parse(&[]), Ok(Options { mode: Mode::Browse, windowed: false, start: None }));
+        assert_eq!(parse(&[]), Ok(Options { mode: Mode::Browse, windowed: false, start: None, app: None }));
     }
 
     #[test]
@@ -133,6 +148,16 @@ mod tests {
     }
 
     #[test]
+    fn app_takes_one_id_and_nothing_else() {
+        let options = parse(&["--windowed", "--app", "example_com"]).expect("valid arguments");
+        assert_eq!(options.app.as_deref(), Some("example_com"));
+        assert!(options.windowed && options.start.is_none());
+        assert!(parse(&["--app"]).is_err());
+        assert!(parse(&["--app", "x", "example.com"]).is_err());
+        assert!(parse(&["--app", "x", "--check"]).is_err());
+    }
+
+    #[test]
     fn two_addresses_are_refused() {
         assert!(parse(&["a.com", "b.com"]).is_err());
     }
@@ -149,6 +174,7 @@ mod tests {
 
     #[test]
     fn every_option_read_is_in_the_help() {
+        assert!(USAGE.contains("--app ID"), "--app is in the help");
         for option in ["--windowed", "--check", "-h", "--help", "-V", "--version"] {
             assert!(parse(&[option]).is_ok(), "{option} is read");
             assert!(USAGE.contains(option), "{option} is in the help");

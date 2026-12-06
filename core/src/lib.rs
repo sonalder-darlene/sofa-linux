@@ -47,3 +47,4 @@ pub mod start;
 pub mod tabs;
 pub mod video;
 pub mod video_info;
+pub mod webapps;

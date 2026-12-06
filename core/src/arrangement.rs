@@ -37,6 +37,7 @@ pub const MENU: &[Item] = &[
     item("find"),
     item("bookmark"),
     item("pin"),
+    item("app"),
     item("history"),
     item("bookmarks"),
     item("downloads"),
@@ -50,7 +51,7 @@ pub const MENU: &[Item] = &[
 ];
 
 /// The start page's rows in their default order (the first part of `home_layout`).
-pub const HOME_ROWS: &[Item] = &[item("quick_access"), item("most_visited"), item("bookmarks")];
+pub const HOME_ROWS: &[Item] = &[item("quick_access"), item("apps"), item("most_visited"), item("bookmarks")];
 
 /// The start page's buttons after the search button, in their default order (the second part of `home_layout`).
 pub const HOME_BUTTONS: &[Item] = &[
@@ -262,11 +263,11 @@ mod tests {
         let menu: Vec<_> = MENU.iter().map(|i| i.id).collect();
         assert_eq!(
             menu.join(","),
-            "home,watch,play_in,back,forward,reload,find,bookmark,pin,history,bookmarks,downloads,adblock,auto_watch,\
+            "home,watch,play_in,back,forward,reload,find,bookmark,pin,app,history,bookmarks,downloads,adblock,auto_watch,\
              user_agent,scroll,pointer,zoom,settings"
         );
         let rows: Vec<_> = HOME_ROWS.iter().map(|i| i.id).collect();
-        assert_eq!(rows.join(","), "quick_access,most_visited,bookmarks");
+        assert_eq!(rows.join(","), "quick_access,apps,most_visited,bookmarks");
         let buttons: Vec<_> = HOME_BUTTONS.iter().map(|i| i.id).collect();
         assert_eq!(buttons.join(","), "bookmarks,history,downloads,private,adblock,settings,exit");
         let locked = |all: &[Item]| all.iter().filter(|i| i.locked).map(|i| i.id).collect::<Vec<_>>();
@@ -289,7 +290,7 @@ mod tests {
 
     #[test]
     fn an_order_round_trips_with_its_hidden_ones() {
-        let a = Arrangement::decode(MENU, "").moved(18, 0).with_shown("forward", false);
+        let a = Arrangement::decode(MENU, "").moved(MENU.len() - 1, 0).with_shown("forward", false);
         let stored = a.encode();
         assert!(stored.starts_with("settings,home,watch,play_in,back,-forward,reload"), "{stored}");
         assert_eq!(Arrangement::decode(MENU, &stored), a);
@@ -302,7 +303,7 @@ mod tests {
     #[test]
     fn unknown_ids_and_repeats_are_skipped() {
         let a = Arrangement::decode(HOME_ROWS, "bookmarks, nonsense ,bookmarks,-bookmarks,quick_access,,most_visited");
-        assert_eq!(ids(&a), ["bookmarks", "quick_access", "most_visited"]);
+        assert_eq!(ids(&a), ["bookmarks", "quick_access", "apps", "most_visited"]);
     }
 
     #[test]
@@ -327,7 +328,7 @@ mod tests {
         assert_eq!(ids(&a)[..3], ["bookmarks", "exit", "history"]);
         // After a hidden one too.
         let a = Arrangement::decode(HOME_ROWS, "-most_visited,quick_access");
-        assert_eq!(ids(&a), ["-most_visited", "bookmarks", "quick_access"]);
+        assert_eq!(ids(&a), ["-most_visited", "bookmarks", "quick_access", "apps"]);
     }
 
     #[test]
@@ -350,17 +351,17 @@ mod tests {
     #[test]
     fn a_move_out_of_range_changes_nothing() {
         let a = Arrangement::default_of(HOME_ROWS);
-        assert_eq!(a.clone().moved(0, 3), a);
+        assert_eq!(a.clone().moved(0, 4), a);
         assert_eq!(a.clone().moved(5, 0), a);
         assert_eq!(a.clone().moved(1, 1), a);
-        assert_eq!(ids(&a.clone().moved(0, 2)), ["most_visited", "bookmarks", "quick_access"]);
-        assert_eq!(ids(&a.moved(2, 0)), ["bookmarks", "quick_access", "most_visited"]);
+        assert_eq!(ids(&a.clone().moved(0, 2)), ["apps", "most_visited", "quick_access", "bookmarks"]);
+        assert_eq!(ids(&a.moved(2, 0)), ["most_visited", "quick_access", "apps", "bookmarks"]);
     }
 
     #[test]
     fn the_start_page_round_trips() {
         let home = HomeLayout::decode("bookmarks,quick_access,most_visited;settings,bookmarks,-exit;3", true);
-        assert_eq!(ids(&home.rows), ["bookmarks", "quick_access", "most_visited"]);
+        assert_eq!(ids(&home.rows), ["bookmarks", "quick_access", "apps", "most_visited"]);
         assert_eq!(home.buttons.shown().next(), Some("settings"));
         assert!(!home.buttons.is_shown("exit"));
         assert_eq!(home.bookmark_rows, 3);
@@ -369,7 +370,7 @@ mod tests {
         assert_eq!(HomeLayout::decode(&home.encode(), true), home);
         assert_eq!(
             home.encode(),
-            "bookmarks,quick_access,most_visited;settings,bookmarks,history,downloads,private,adblock,-exit;3"
+            "bookmarks,quick_access,apps,most_visited;settings,bookmarks,history,downloads,private,adblock,-exit;3"
         );
     }
 
@@ -398,6 +399,6 @@ mod tests {
         assert!(home.is_default());
         assert_eq!(home.encode(), "");
         let home = HomeLayout::decode("most_visited,quick_access,bookmarks;;1", false);
-        assert_eq!(home.encode(), "most_visited,quick_access,bookmarks;;1");
+        assert_eq!(home.encode(), "most_visited,quick_access,apps,bookmarks;;1");
     }
 }
