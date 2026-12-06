@@ -329,6 +329,7 @@ FocusScope {
                 MenuButton { objectName: "pin"; icon.name: "list-add"; text: qsTr("Add to start page") }
                 MenuButton { objectName: "bookmarks"; icon.name: "bookmarks"; text: qsTr("Bookmarks") }
                 MenuButton { objectName: "history"; icon.name: "view-history"; text: qsTr("History") }
+                MenuButton { objectName: "downloads"; icon.name: "folder-download"; text: qsTr("Downloads") }
                 MenuButton {
                     objectName: "adblock"
                     slotLabel: qsTr("Ad block")

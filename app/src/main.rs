@@ -6,6 +6,7 @@ mod bookmark_fetch_object;
 mod browsing_data;
 mod core_object;
 mod dns_object;
+mod downloads_object;
 mod fetch;
 mod filters;
 mod filters_object;

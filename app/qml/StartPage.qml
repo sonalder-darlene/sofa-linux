@@ -19,6 +19,8 @@ BigscreenUI.Page {
     property bool privateMode: false
     // Asks for the parental PIN before `action` runs (the window's withPin).
     property var guard: (title, stay, action) => action()
+    // Something is downloading: the Downloads button says so.
+    property bool downloading: false
 
     signal openUrl(string url)
     signal search()
@@ -27,6 +29,7 @@ BigscreenUI.Page {
     signal togglePrivate()
     // Something to say in passing (a toast).
     signal say(string words)
+    signal openDownloads()
     signal openSettings()
     signal exitRequested()
     signal tileHeld(var tile)
@@ -86,6 +89,7 @@ BigscreenUI.Page {
     readonly property var buttonKinds: ({
         bookmarks: { icon: "bookmarks", name: qsTr("Bookmarks"), label: qsTr("Bookmarks") },
         history: { icon: "view-history", name: qsTr("History"), label: qsTr("History") },
+        downloads: { icon: "folder-download", name: qsTr("Downloads"), label: downloading ? qsTr("Downloading…") : qsTr("Downloads") },
         private: { icon: "view-private", name: qsTr("Private browsing"), label: privateMode ? qsTr("Private: on") : qsTr("Private") },
         adblock: { icon: adBlock ? "security-high" : "security-low", name: qsTr("Ad blocker"),
                    label: adBlock ? qsTr("Ad blocking on") : qsTr("Ad blocking off") },
@@ -97,6 +101,7 @@ BigscreenUI.Page {
         switch (id) {
         case "bookmarks": openBookmarks(0); break;
         case "history": openHistory(); break;
+        case "downloads": openDownloads(); break;
         case "private": togglePrivate(); break;
         case "adblock": toggleAdBlock(); break;
         case "settings": openSettings(); break;

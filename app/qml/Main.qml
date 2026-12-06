@@ -72,7 +72,7 @@ T.ApplicationWindow {
     property bool darkPages: Session.value("dark_pages") === "true"
 
     // Anything Sofa asks over the page or the start page: while one is up the arrows and OK belong to it.
-    readonly property bool dialogOpen: playIn.asking || linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
+    readonly property bool dialogOpen: playIn.asking || downloadList.asking || linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
                                        || engineNotice.visible || pageChoice.visible || pageText.visible
     // The question a page asked that is on screen: what answers the engine's request (called with whether the user
     // agreed, and the text typed), and the page it came from. Always answered: when the dialog closes, or when the
@@ -434,6 +434,7 @@ T.ApplicationWindow {
             delete tabs[id];
             privateOrder.remove(id);
         }
+        downloadList.forgetPrivate();
         // Windows a private page opened blank go with it.
         for (const catcher of catchers.filter(c => c.profile === privateProfile)) {
             catcher.destroy();
@@ -548,6 +549,7 @@ T.ApplicationWindow {
         else if (screen === "history") historyScreen.start();
         else if (screen === "settings") settingsScreen.resume();
         else if (screen === "dns") dnsScreen.start();
+        else if (screen === "downloads") downloadsScreen.start();
         else if (screen === "start") startPage.focusFirst();
     }
 
@@ -619,6 +621,11 @@ T.ApplicationWindow {
     // Watch, from the menu or a play key.
     function watch() {
         watcher.start();
+    }
+
+    function openDownloads() {
+        openScreen("downloads");
+        downloadsScreen.start();
     }
 
     // "Play in…": the page's video goes to another player; `bySelf` when no button was pressed for it.
@@ -702,6 +709,7 @@ T.ApplicationWindow {
         case "home": goHome(); break;
         case "watch": closeMenu(); watch(); break;
         case "playIn": closeMenu(); playElsewhere(false); break;
+        case "downloads": openDownloads(); break;
         case "back": if (view && view.canGoBack) { view.goBack(); closeMenu(); } break;
         case "forward": if (view && view.canGoForward) { view.goForward(); closeMenu(); } break;
         case "reload": if (view) { view.reload(); closeMenu(); } break;
@@ -1017,6 +1025,23 @@ T.ApplicationWindow {
             id: playIn
             main: root
         }
+        // What pages ask to save: both profiles' downloads come here.
+        DownloadList {
+            id: downloadList
+            main: root
+        }
+        Connections {
+            target: root.profile
+            function onDownloadRequested(request) {
+                downloadList.requested(request);
+            }
+        }
+        Connections {
+            target: root.privateProfile
+            function onDownloadRequested(request) {
+                downloadList.requested(request);
+            }
+        }
 
 
         // Sofa's controls over a page in full screen.
@@ -1243,12 +1268,18 @@ T.ApplicationWindow {
         linkMenu.ask(text && text.trim() !== "" ? text.trim() : link, link, [
             { text: qsTr("Open in new tab"), value: "tab" },
             { text: qsTr("Open"), value: "open" },
-            { text: Library.isBookmarked(link) ? qsTr("Remove bookmark") : qsTr("Bookmark link"), value: "bookmark" }
+            { text: Library.isBookmarked(link) ? qsTr("Remove bookmark") : qsTr("Bookmark link"), value: "bookmark" },
+            { text: qsTr("Download link"), value: "download" }
         ], value => {
             if (value === "tab") {
                 openInNewTab(link);
             } else if (value === "open") {
                 openInCurrent(link);
+            } else if (value === "download") {
+                // The link the menu was opened on, saved instead of opened.
+                if (currentView) {
+                    currentView.triggerWebAction(WebEngineView.DownloadLinkToDisk);
+                }
             } else {
                 const now = Library.toggleBookmark(text && text.trim() !== "" ? text.trim() : link, link);
                 notify(now ? qsTr("Bookmarked") : qsTr("Bookmark removed"));
@@ -1263,6 +1294,7 @@ T.ApplicationWindow {
         focus: visible
         privateMode: root.privateMode
         guard: root.withPin
+        downloading: downloadList.active
         onBackPressed: root.backOnStart()
         onTyped: text => {
             root.openScreen("search");
@@ -1283,6 +1315,7 @@ T.ApplicationWindow {
         }
         onTogglePrivate: root.togglePrivate()
         onSay: words => root.notify(words)
+        onOpenDownloads: root.openDownloads()
         onOpenSettings: root.openSettings()
         onExitRequested: root.quit()
         onTileHeld: tile => tileMenu.ask(tile.title, tile.url, [
@@ -1353,6 +1386,16 @@ T.ApplicationWindow {
         focus: visible
         guard: root.withPin
         onOpenUrl: url => root.openInCurrent(url)
+        onBack: root.screenBack()
+    }
+
+    DownloadsScreen {
+        id: downloadsScreen
+        anchors.fill: parent
+        visible: root.screen === "downloads"
+        focus: visible
+        downloads: downloadList
+        onNotice: text => root.notify(text)
         onBack: root.screenBack()
     }
 

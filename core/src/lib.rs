@@ -18,6 +18,7 @@ pub mod dns;
 pub mod dns_message;
 pub mod dns_providers;
 pub mod donations;
+pub mod downloads;
 pub mod engine_age;
 pub mod fetch;
 pub mod filter_lists;
