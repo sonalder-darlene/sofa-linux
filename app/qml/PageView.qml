@@ -237,8 +237,17 @@ WebEngineView {
         }
     }
 
-    // Private by default: pages get no camera, microphone, location, screen or notifications.
+    // Private by default: pages get no camera, microphone, location, screen or notifications, and are not asked
+    // twice. Nothing is asked of the user and nothing is remembered (the profile keeps no answers).
     onPermissionRequested: permission => permission.deny()
+    // The other things a page can ask a browser for are refused the same way: sharing the screen or a window,
+    // becoming the program that opens a kind of link, reading and writing the computer's files, a certificate that
+    // says who the user is, and a security key.
+    onDesktopMediaRequested: request => request.cancel()
+    onRegisterProtocolHandlerRequested: request => request.reject()
+    onFileSystemAccessRequested: request => request.reject()
+    onSelectClientCertificate: selection => selection.selectNone()
+    onWebAuthUxRequested: request => request.cancel()
 
     // What a page asks with a dialog (alert, confirm, prompt, sign in) is asked in Sofa's own dialogs, which
     // the remote can answer; the engine's own would stay unseen and unreachable. Choosing a file or a colour

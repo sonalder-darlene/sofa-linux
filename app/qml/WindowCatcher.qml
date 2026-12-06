@@ -31,6 +31,11 @@ WebEngineView {
         }
     }
     onPermissionRequested: permission => permission.deny()
+    onDesktopMediaRequested: request => request.cancel()
+    onRegisterProtocolHandlerRequested: request => request.reject()
+    onFileSystemAccessRequested: request => request.reject()
+    onSelectClientCertificate: selection => selection.selectNone()
+    onWebAuthUxRequested: request => request.cancel()
     onNewWindowRequested: request => {}
     // It never shows anything, so nothing is asked either.
     onJavaScriptDialogRequested: request => {

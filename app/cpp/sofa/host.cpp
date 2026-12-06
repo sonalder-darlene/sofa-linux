@@ -177,6 +177,9 @@ void Host::setUpProfile(QQuickWebEngineProfile *profile)
     // them.
     profile->cookieStore()->setCookieFilter(
         [](const QWebEngineCookieStore::FilterRequest &request) { return !request.thirdParty; });
+    // What a page asked for and was refused is not written down: every page is refused afresh, and nothing about
+    // the sites visited stays in a permissions file.
+    profile->setPersistentPermissionsPolicy(QQuickWebEngineProfile::PersistentPermissionsPolicy::AskEveryTime);
     presentAsChrome(profile);
     putPageScript(profile, m_pageScript);
     m_profiles.append(profile);
