@@ -51,11 +51,21 @@ pub fn make_own_folders_private() {
 
 /// The user's Downloads folder (`XDG_DOWNLOAD_DIR` in `user-dirs.dirs`, else `~/Downloads`).
 pub fn downloads_dir() -> Option<PathBuf> {
+    user_dir("XDG_DOWNLOAD_DIR", "Downloads")
+}
+
+/// The user's Pictures folder (`XDG_PICTURES_DIR` in `user-dirs.dirs`, else `~/Pictures`).
+pub fn pictures_dir() -> Option<PathBuf> {
+    user_dir("XDG_PICTURES_DIR", "Pictures")
+}
+
+/// One of the user's folders: `key` in `user-dirs.dirs`, else `fallback` in the home folder.
+fn user_dir(key: &str, fallback: &str) -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
     let from_file = std::fs::read_to_string(config.join("user-dirs.dirs")).ok().and_then(|text| {
         text.lines().find_map(|line| {
-            let value = line.trim().strip_prefix("XDG_DOWNLOAD_DIR=")?.trim().trim_matches('"');
+            let value = line.trim().strip_prefix(key)?.strip_prefix('=')?.trim().trim_matches('"');
             let path = match value.strip_prefix("$HOME") {
                 Some(rest) => home.join(rest.trim_start_matches('/')),
                 None => PathBuf::from(value),
@@ -63,7 +73,7 @@ pub fn downloads_dir() -> Option<PathBuf> {
             path.is_absolute().then_some(path)
         })
     });
-    Some(from_file.unwrap_or_else(|| home.join("Downloads")))
+    Some(from_file.unwrap_or_else(|| home.join(fallback)))
 }
 
 /// Whether Sofa runs inside a Flatpak.

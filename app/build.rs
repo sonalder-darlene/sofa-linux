@@ -17,9 +17,12 @@ fn main() {
     let qml = [
         "qml/Main.qml",
         "qml/ArrangeEditor.qml",
+        "qml/BackgroundLook.qml",
+        "qml/BackgroundPage.qml",
         "qml/MenuButtonsPage.qml",
         "qml/SettingsPages.qml",
         "qml/SettingsRow.qml",
+        "qml/StartBackground.qml",
         "qml/StartLayoutPage.qml",
         "qml/Check.qml",
         "qml/DnsScreen.qml",
@@ -45,6 +48,7 @@ fn main() {
     CxxQtBuilder::new_qml_module(QmlModule::new("Sofa").qml_files(qml).depend("QtQuick"))
         .files([
             "src/arrange_object.rs",
+            "src/backdrop_object.rs",
             "src/core_object.rs",
             "src/shell.rs",
             "src/library_object.rs",
@@ -63,6 +67,7 @@ fn main() {
         .cpp_file("cpp/sofa/dns.cpp")
         .cpp_file("cpp/sofa/page_rules.h")
         .cpp_file("cpp/sofa/page_rules.cpp")
+        .cpp_file("cpp/sofa/picture.cpp")
         .qt_module("Quick")
         .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")

@@ -192,6 +192,22 @@ BigscreenUI.ScrollablePage {
                 screen.pageRequested("home");
             }
         }
+        SettingsRow {
+            id: backgroundRow
+            icon.name: "preferences-desktop-wallpaper"
+            text: qsTr("Start page background")
+            description: qsTr("A colour, a gradient or your own picture")
+            value: {
+                screen.revision;
+                const chosen = JSON.parse(Backdrop.read(Session.value("home_background"), Session.value("home_dim"), true));
+                return chosen.kind === "theme" ? qsTr("Default") : chosen.kind === "picture" ? qsTr("Your picture")
+                     : chosen.colors.length > 1 ? qsTr("Gradient") : qsTr("Colour");
+            }
+            onClicked: {
+                screen.lastRow = backgroundRow;
+                screen.pageRequested("background");
+            }
+        }
         BigscreenUI.SwitchDelegate {
             id: adBlockRow
             Layout.fillWidth: true

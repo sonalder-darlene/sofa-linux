@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::address;
 use crate::arrangement::{Arrangement, HomeLayout, MENU};
+use crate::background;
 use crate::dns;
 use crate::history_days;
 use crate::start::{self, Choice};
@@ -40,6 +41,9 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("home_layout", ""),
     // Whether the start page shows Most visited.
     ("most_visited", "true"),
+    // What the start page is drawn on, and how much its picture is veiled (crate::background).
+    ("home_background", ""),
+    ("home_dim", background::DEFAULT_DIM),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -180,6 +184,9 @@ fn check(key: &str, value: &str) -> Option<String> {
         // Kept as Sofa itself would write them: ids it doesn't know and repeats are gone.
         "menu_buttons" => (v.len() <= 1024).then(|| Arrangement::decode(MENU, v).encode()),
         "home_layout" => (v.len() <= 1024).then(|| HomeLayout::decode(v, true).encode()),
+        // A picture is taken on trust here: whether its file is there is looked at when the page is drawn.
+        "home_background" => Some(background::Choice::decode(v, true).encode()),
+        "home_dim" => Some(background::dim(v).0.to_owned()),
         "start_page" | "last_page" => {
             if v.is_empty() {
                 Some(String::new())
@@ -317,6 +324,18 @@ mod tests {
         assert!(s.set("most_visited", "false")?);
         assert!(!s.set("most_visited", "no")?);
         assert_eq!(s.get("most_visited"), "false");
+        assert_eq!(s.get("home_dim"), "medium");
+        assert!(s.set("home_background", " gradient:aurora ")?);
+        assert_eq!(s.get("home_background"), "gradient:aurora");
+        // Something Sofa doesn't know is kept as the theme's own background.
+        assert!(s.set("home_background", "color:sky")?);
+        assert_eq!(s.get("home_background"), "");
+        assert!(s.set("home_background", "image")?);
+        assert_eq!(s.get("home_background"), "image");
+        assert!(s.set("home_dim", "loud")?);
+        assert_eq!(s.get("home_dim"), "medium");
+        assert!(s.set("home_dim", "off")?);
+        assert_eq!(s.get("home_dim"), "off");
         Ok(())
     }
 

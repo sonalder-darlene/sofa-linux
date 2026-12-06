@@ -119,6 +119,7 @@ BigscreenUI.Page {
 
     function refresh() {
         arrange();
+        backdrop.revision++;
         const t = JSON.parse(Library.tiles());
         tiles = !quickRow.shownByUser ? [] : t.map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url, holdable: true }))
                  .concat([{ kind: "add", id: -1, title: qsTr("Add site"), icon: "list-add" }]);
@@ -266,10 +267,11 @@ BigscreenUI.Page {
         movingTile = -1;
     }
 
-    // A private session's start page looks apart, so it is never mistaken for the normal one.
-    background: BigscreenUI.AmbientBackground {
-        color: page.privateMode ? Qt.darker(Kirigami.Theme.backgroundColor, 1.6) : Kirigami.Theme.backgroundColor
-        tint: page.privateMode ? "#8e44ad" : Kirigami.Theme.highlightColor
+    // As chosen in Settings → Start page background; freed of its picture while a page is in front.
+    background: StartBackground {
+        id: backdrop
+        privateMode: page.privateMode
+        showing: page.visible
     }
 
     // In a small window the top buttons show only their icons, so they all fit.

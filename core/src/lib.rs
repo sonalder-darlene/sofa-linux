@@ -10,6 +10,7 @@ pub mod address;
 pub mod ads;
 pub mod arrangement;
 pub(crate) mod authority;
+pub mod background;
 pub mod bookmark_file;
 pub mod dns;
 pub mod dns_message;
