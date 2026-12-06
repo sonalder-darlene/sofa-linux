@@ -190,15 +190,25 @@ fn remove_profiles(keep: impl Fn(&AppId) -> bool) {
 /// At the browser's start: the data of apps no longer on the list goes (one removed while it ran, then left behind
 /// by a crash).
 pub fn remove_left_behind() {
-    let list = load_list();
-    remove_profiles(|id| list.get(id).is_some());
+    let Some(listed) = listed_ids() else { return };
+    remove_profiles(|id| listed.contains(id));
 }
 
 /// When an app's process closes, its engine gone: if the app was removed meanwhile, its data goes now.
 pub fn at_app_exit(app: &WebApp) {
-    if load_list().get(&app.id).is_none() {
+    if listed_ids().is_some_and(|listed| !listed.contains(&app.id)) {
         remove_profiles(|id| id != &app.id);
     }
+}
+
+/// The ids of the apps on the list, to keep their data; `None` when the list can't be read, and then no app's data
+/// may go.
+fn listed_ids() -> Option<Vec<AppId>> {
+    let listed = apps_dir().and_then(|dir| webapps::listed_ids(&dir.join("apps.json")));
+    if listed.is_none() {
+        eprintln!("sofa-tv-browser: the list of web apps could not be read; the data of every web app is kept");
+    }
+    listed
 }
 
 /// Milliseconds since 1970.

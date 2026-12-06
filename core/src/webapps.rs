@@ -450,6 +450,21 @@ pub fn icon_extension(bytes: &[u8]) -> Option<&'static str> {
     svg.then_some("svg")
 }
 
+/// The ids the list file at `path` names, read as loosely as it can be, to tell which apps' data may be removed:
+/// an entry [`AppList::load`] would drop still counts. Empty when there is no file; `None` when the file is there
+/// but can't be read as a list, so that no app's sign-ins are removed on a guess.
+#[must_use]
+pub fn listed_ids(path: &std::path::Path) -> Option<Vec<AppId>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let apps = value.get("apps")?.as_array()?;
+    Some(apps.iter().filter_map(|app| app.get("id")?.as_str().and_then(AppId::parse)).collect())
+}
+
 /// Removes the web profile folders of apps in `dir` (the engine's data or cache folder) that `keep` says go: each
 /// folder named `app-<id>` for a valid id gets `keep(&id)`, and goes when that is false. Returns how many went. A
 /// missing `dir` has nothing to remove; a link with such a name is removed as a link, never followed; anything else
@@ -753,6 +768,27 @@ mod tests {
         assert_eq!(icon_extension(b"<html><body>Not found</body></html>"), None);
         assert_eq!(icon_extension(b""), None);
         assert_eq!(icon_extension(&vec![0x89; (MAX_ICON_BYTES + 1) as usize]), None);
+    }
+
+    #[test]
+    fn the_ids_listed_are_read_loosely_and_an_unreadable_list_names_none() {
+        let dir = std::env::temp_dir().join(format!("sofa-webapps-listed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("test folder made");
+        let path = dir.join("apps.json");
+        assert_eq!(listed_ids(&path), Some(Vec::new()));
+        // An entry the list itself drops (its address doesn't read) keeps its data all the same.
+        let text = r#"{"version":1,"apps":[{"id":"news","url":"https://news.example/"},{"id":"odd","url":"not one"}]}"#;
+        std::fs::write(&path, text).expect("list written");
+        assert_eq!(AppList::load(Some(path.clone())).apps().len(), 1);
+        let ids: Vec<String> = listed_ids(&path).expect("a list").iter().map(|id| id.as_str().to_owned()).collect();
+        assert_eq!(ids, ["news", "odd"]);
+        // A damaged file, or one that isn't a list, names nothing: it isn't a list without apps.
+        for damaged in [&text[..40], "", "[]", "{\"apps\":{}}"] {
+            std::fs::write(&path, damaged).expect("list written");
+            assert_eq!(listed_ids(&path), None, "{damaged}");
+        }
+        std::fs::remove_file(&path).expect("test file removed");
+        std::fs::remove_dir(&dir).expect("test folder removed");
     }
 
     #[test]
