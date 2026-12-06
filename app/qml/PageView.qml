@@ -176,14 +176,19 @@ WebEngineView {
         }
     }
 
+    // The address of the page that failed to load, while its error page shows: that page keeps its address as its
+    // name (the error page's title names no page), and History keeps the name it had.
+    property string failedUrl: ""
+
     onTitleChanged: {
         const t = main.tabs[tabId];
         if (!t) {
             return;
         }
-        t.title = title;
+        const failed = failedUrl !== "" && url.toString() === failedUrl;
+        t.title = failed ? "" : title;
         main.revision++;
-        if (!t.private) {
+        if (!t.private && !failed) {
             Library.updateTitle(url.toString(), title);
         }
     }
@@ -359,6 +364,18 @@ WebEngineView {
                      && loadingInfo.errorDomain === WebEngineLoadingInfo.DnsErrorDomain;
         if (nameFailed) {
             Dns.lookupFailed();
+        }
+        if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus) {
+            failedUrl = "";
+        } else if (loadingInfo.status === WebEngineLoadingInfo.LoadFailedStatus
+                   && loadingInfo.errorDomain !== WebEngineLoadingInfo.NoErrorDomain && loadingInfo.errorCode !== -3) {
+            // (-3: given up, as for a link that turned into a download: the page in sight stays.)
+            failedUrl = loadingInfo.url.toString();
+            const t = main.tabs[tabId];
+            if (t && t.title !== "" && url.toString() === failedUrl) {
+                t.title = "";
+                main.revision++;
+            }
         }
         freshPage = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
         inLoad = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
