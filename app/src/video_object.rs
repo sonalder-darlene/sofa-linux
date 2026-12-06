@@ -100,7 +100,26 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "noticeTime"]
         fn notice_time(&self, text: &QString) -> i32;
+        /// Watch's choice among the frames' answers to "locate" (one a line), in a window of `width` × `height` CSS
+        /// pixels: the answer of the frame with the page's main video, or "" when the page has none.
+        #[qinvokable]
+        #[cxx_name = "watchChoice"]
+        fn watch_choice(&self, answers: &QString, width: f64, height: f64) -> QString;
+        /// The name of the frame that gave `answer` to "locate".
+        #[qinvokable]
+        #[cxx_name = "watchFrame"]
+        fn watch_frame(&self, answer: &QString) -> QString;
+        /// Where Watch presses for the video of `answer`, as "X,Y" in the window's CSS pixels: `offsets` are the
+        /// answers to "where" of the frames around it (one a line, outermost first). "" when the video is out of
+        /// sight, or an answer isn't one.
+        #[qinvokable]
+        #[cxx_name = "watchPress"]
+        fn watch_press(&self, answer: &QString, offsets: &QString, width: f64, height: f64) -> QString;
 
+        /// A play key on a page where nothing plays: Watch should start.
+        #[qsignal]
+        #[cxx_name = "watchWanted"]
+        fn watch_wanted(self: Pin<&mut Self>);
         /// `cmd` goes to the page's video, with `value` when `has_value`.
         #[qsignal]
         fn command(self: Pin<&mut Self>, cmd: QString, value: f64, has_value: bool);
@@ -144,7 +163,7 @@ use std::time::Instant;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use sofa_core::video::{self, Command, Effect, FullScreen, Key, Playing, Report};
+use sofa_core::video::{self, Candidate, Command, Effect, FullScreen, Key, Playing, Report};
 
 /// State behind [`qobject::VideoControl`].
 #[derive(Debug)]
@@ -308,8 +327,11 @@ impl qobject::VideoControl {
         if self.screen.on() {
             return self.key(key, pressed);
         }
-        // On the page, outside full screen: the key goes to the page's video as it is.
-        if pressed {
+        // On the page, outside full screen: a play key with nothing playing starts Watch; otherwise the key goes to
+        // the page's video as it is.
+        if pressed && known.starts_watch(*self.playing(), false) {
+            self.as_mut().watch_wanted();
+        } else if pressed {
             if let Some(command) = known.media_command() {
                 self.as_mut().send(command);
             }
@@ -367,6 +389,34 @@ impl qobject::VideoControl {
 
     fn scrub_step(&self, steps: i32, duration: f64) -> f64 {
         video::scrub_step(u32::try_from(steps).unwrap_or(0), duration)
+    }
+
+    fn watch_choice(&self, answers: &QString, width: f64, height: f64) -> QString {
+        let answers = String::from(answers);
+        let found: Vec<(Candidate, &str)> = answers
+            .lines()
+            .filter_map(|line| Candidate::parse(line, width, height).map(|candidate| (candidate, line)))
+            .collect();
+        let candidates: Vec<Candidate> = found.iter().map(|(candidate, _)| candidate.clone()).collect();
+        let line = video::choose(&candidates)
+            .and_then(|best| found.iter().find(|(candidate, _)| candidate == best))
+            .map_or("", |(_, line)| line);
+        QString::from(line)
+    }
+
+    fn watch_frame(&self, answer: &QString) -> QString {
+        let found = Candidate::parse(&String::from(answer), 0.0, 0.0);
+        QString::from(found.map(|candidate| candidate.frame).unwrap_or_default().as_str())
+    }
+
+    fn watch_press(&self, answer: &QString, offsets: &QString, width: f64, height: f64) -> QString {
+        let point = || {
+            let video = Candidate::parse(&String::from(answer), width, height)?;
+            let offsets: Vec<(f64, f64)> =
+                String::from(offsets).lines().map(video::frame_offset).collect::<Option<_>>()?;
+            video::press_point(&video, &offsets, width, height)
+        };
+        QString::from(point().map(|(x, y)| format!("{x},{y}")).unwrap_or_default().as_str())
     }
 
     fn notice_time(&self, text: &QString) -> i32 {

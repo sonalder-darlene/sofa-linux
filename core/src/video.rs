@@ -141,6 +141,8 @@ pub enum Command {
     Locate,
     /// Watch: the frame's main video plays, in full screen.
     Go,
+    /// Watch: where in this frame is the frame inside it of this index?
+    Where(f64),
 }
 
 impl Command {
@@ -161,6 +163,7 @@ impl Command {
             "subs" => Self::Subtitles,
             "locate" => Self::Locate,
             "go" => Self::Go,
+            "where" => Self::Where(number?),
             _ => return None,
         })
     }
@@ -180,6 +183,7 @@ impl Command {
             Self::Subtitles => "subs",
             Self::Locate => "locate",
             Self::Go => "go",
+            Self::Where(_) => "where",
         }
     }
 
@@ -187,7 +191,7 @@ impl Command {
     #[must_use]
     pub fn value(self) -> Option<f64> {
         match self {
-            Self::SeekBy(v) | Self::SeekTo(v) | Self::Rate(v) => Some(v),
+            Self::SeekBy(v) | Self::SeekTo(v) | Self::Rate(v) | Self::Where(v) => Some(v),
             Self::Watch
             | Self::Unwatch
             | Self::Toggle
@@ -272,6 +276,81 @@ pub fn scrub_step(steps: u32, duration: f64) -> f64 {
 pub fn notice_ms(text: &str) -> u64 {
     let words = u64::try_from(text.split_whitespace().count()).unwrap_or(u64::MAX);
     (5000 + (words / 10).saturating_mul(1000)).min(12_000)
+}
+
+/// One frame's largest video, as the frame answers "locate": what Watch could take there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    /// The frame, as it names itself.
+    pub frame: String,
+    /// The video's left edge in its frame, in CSS pixels.
+    pub x: f64,
+    /// Its top edge.
+    pub y: f64,
+    /// The video's width on the page, in CSS pixels.
+    pub width: f64,
+    /// Its height.
+    pub height: f64,
+    /// Whether it is muted.
+    pub muted: bool,
+    /// Whether it plays.
+    pub playing: bool,
+    /// Whether it starts over by itself.
+    pub looping: bool,
+    /// Its length in seconds: 0 unknown, -1 live.
+    pub duration: f64,
+}
+
+impl Candidate {
+    /// Reads a frame's answer to "locate"; `None` for a frame without a video, or an answer that makes no sense.
+    /// A video counts no larger than the frame it is in (`frame_width` × `frame_height`, when known): a frame says
+    /// what it likes about its own page, but can't make itself bigger than the page around it lets it be.
+    #[must_use]
+    pub fn parse(answer: &str, frame_width: f64, frame_height: f64) -> Option<Self> {
+        let fields: Vec<&str> = answer.split(',').collect();
+        let [x, y, width, height, muted, playing, looping, duration, frame] = fields.as_slice() else { return None };
+        let fit = |size: f64, room: f64| if room.is_finite() && room > 0.0 { size.min(room) } else { size };
+        Some(Self {
+            frame: frame_name(frame)?.to_owned(),
+            x: number(x)?,
+            y: number(y)?,
+            width: fit(number(width)?.max(0.0), frame_width),
+            height: fit(number(height)?.max(0.0), frame_height),
+            muted: flag(muted)?,
+            playing: flag(playing)?,
+            looping: flag(looping)?,
+            duration: number(duration)?,
+        })
+    }
+
+    /// How much of the page it covers.
+    #[must_use]
+    pub fn area(&self) -> f64 {
+        self.width * self.height
+    }
+}
+
+/// Where a frame is inside the frame around it, from that frame's answer to "where" (`LEFT,TOP` in CSS pixels).
+#[must_use]
+pub fn frame_offset(answer: &str) -> Option<(f64, f64)> {
+    let (x, y) = answer.split_once(',')?;
+    Some((number(x)?, number(y)?))
+}
+
+/// Where Watch presses for `video`, in the window's CSS pixels: the video's middle, with `offsets` the places of the
+/// frames around it, outermost first. `None` when that point isn't inside the window (`width` × `height`): the
+/// video is out of sight, and a press there would land on something else or on nothing.
+#[must_use]
+pub fn press_point(video: &Candidate, offsets: &[(f64, f64)], width: f64, height: f64) -> Option<(f64, f64)> {
+    let (left, top) = offsets.iter().fold((video.x, video.y), |(x, y), (dx, dy)| (x + dx, y + dy));
+    let (x, y) = (left + video.width / 2.0, top + video.height / 2.0);
+    (x > 0.0 && y > 0.0 && x < width && y < height).then_some((x, y))
+}
+
+/// The page's main video for Watch: the largest one with any size, or `None` when the page has none.
+#[must_use]
+pub fn choose(candidates: &[Candidate]) -> Option<&Candidate> {
+    candidates.iter().filter(|c| c.area() > 0.0).max_by(|a, b| a.area().total_cmp(&b.area()))
 }
 
 /// Whether any video plays on a page, from what its frames report.
@@ -450,6 +529,13 @@ pub enum Key {
 }
 
 impl Key {
+    /// Whether this media key starts Watch: a play key, on a page where nothing plays and that isn't in full screen.
+    /// (With a video playing or in full screen, the key is that video's.)
+    #[must_use]
+    pub fn starts_watch(self, playing: bool, full_screen: bool) -> bool {
+        matches!(self, Key::Play | Key::PlayPause) && !playing && !full_screen
+    }
+
     /// The command a media key gives the video.
     #[must_use]
     pub fn media_command(self) -> Option<Command> {
@@ -777,7 +863,8 @@ mod tests {
     #[test]
     fn the_script_takes_every_command() {
         let script = PageKey::random().script();
-        for name in ["watch", "unwatch", "toggle", "play", "pause", "seekBy", "seekTo", "rate", "subs", "locate", "go"]
+        for name in
+            ["watch", "unwatch", "toggle", "play", "pause", "seekBy", "seekTo", "rate", "subs", "locate", "go", "where"]
         {
             assert_eq!(Command::parse(name, Some(1.0)).map(Command::name), Some(name));
             assert!(script.contains(&format!("case \"{name}\"")), "{name}");
@@ -824,6 +911,60 @@ mod tests {
         assert_eq!(notice_ms("Pop-up blocked"), 5000);
         assert_eq!(notice_ms("one two three four five six seven eight nine ten"), 6000);
         assert_eq!(notice_ms(&"word ".repeat(500)), 12_000);
+    }
+
+    #[test]
+    fn watch_takes_the_largest_video_of_the_page() {
+        let small = Candidate::parse("10,20,300,200,1,1,1,12,ad1", 1920.0, 1080.0).expect("a candidate");
+        let main = Candidate::parse("100,50,1280,720,0,0,0,600,k3j9x", 1920.0, 1080.0).expect("a candidate");
+        assert_eq!(main.frame, "k3j9x");
+        assert!(small.muted && small.playing && small.looping);
+        let found = [small.clone(), main.clone()];
+        assert_eq!(choose(&found), Some(&main));
+        // No video, or only ones without a size: nothing to watch.
+        assert_eq!(choose(&[]), None);
+        let hidden = Candidate::parse("0,0,0,0,0,0,0,0,k3j9x", 1920.0, 1080.0).expect("a candidate");
+        assert_eq!(choose(&[hidden]), None);
+        // A frame can't count for more than the window it is in.
+        let liar = Candidate::parse("0,0,99999,99999,0,0,0,5,ad1", 1920.0, 1080.0).expect("a candidate");
+        assert!((liar.area() - 1920.0 * 1080.0).abs() < 1.0);
+        // Answers that aren't one.
+        for bad in [
+            "",
+            "-",
+            "1,2,3",
+            "0,0,a,b,0,0,0,0,x",
+            "0,0,1,2,0,0,0,0,bad name!",
+            "0,0,1,2,5,0,0,0,x",
+            "0,0,NaN,2,0,0,0,0,x",
+            "1,2,0,0,0,0,x",
+        ] {
+            assert_eq!(Candidate::parse(bad, 1920.0, 1080.0), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn watch_presses_the_middle_of_the_video_through_its_frames() {
+        let video = Candidate::parse("100,50,640,360,0,0,0,600,k3j9x", 1920.0, 1080.0).expect("a candidate");
+        assert_eq!(press_point(&video, &[], 1920.0, 1080.0), Some((420.0, 230.0)));
+        let offsets = [frame_offset("200,300").expect("an offset"), frame_offset("10.5,0").expect("an offset")];
+        assert_eq!(press_point(&video, &offsets, 1920.0, 1080.0), Some((630.5, 530.0)));
+        // Out of sight: no press.
+        assert_eq!(press_point(&video, &[(0.0, 2000.0)], 1920.0, 1080.0), None);
+        assert_eq!(press_point(&video, &[(-900.0, 0.0)], 1920.0, 1080.0), None);
+        for bad in ["", "-", "1", "a,b", "1,NaN"] {
+            assert_eq!(frame_offset(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_play_key_starts_watch_only_when_nothing_plays() {
+        assert!(Key::Play.starts_watch(false, false));
+        assert!(Key::PlayPause.starts_watch(false, false));
+        assert!(!Key::Play.starts_watch(true, false));
+        assert!(!Key::Play.starts_watch(false, true));
+        assert!(!Key::Pause.starts_watch(false, false));
+        assert!(!Key::Forward.starts_watch(false, false));
     }
 
     #[test]

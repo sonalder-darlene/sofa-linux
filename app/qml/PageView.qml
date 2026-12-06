@@ -244,6 +244,7 @@ WebEngineView {
     property VideoControl video: VideoControl {
         onCommand: (cmd, value, hasValue) => view.videoCommand(cmd, hasValue ? value : NaN, "")
         onExitWanted: view.main.leaveFullScreen(view)
+        onWatchWanted: view.main.watch()
     }
 
     // Gives the page's video script the command `cmd` ("toggle", "seekBy", "watch" …) with its number (NaN: none),

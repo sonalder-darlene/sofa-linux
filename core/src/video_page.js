@@ -162,14 +162,30 @@
   globalThis.sofaVideo = (cmd, value, fid, under) => {
     switch (cmd) {
       case "unwatch": unwatch(); return DOWN;
-      // What Watch could take here: the largest video's size, whether it is muted, plays, loops, its length
+      // What Watch could take here: the largest video's place and size (scrolled into sight first), whether it is muted, plays, loops, its length
       // (0 unknown, -1 live), and this frame.
       case "locate": {
         const v = largest();
         if (!v) return "";
-        const r = v.getBoundingClientRect();
-        return [r.width, r.height, flag(v.muted || v.volume === 0), flag(!v.paused), flag(v.loop),
+        let r = v.getBoundingClientRect();
+        const mid = [r.left + r.width / 2, r.top + r.height / 2];
+        if (mid[0] < 0 || mid[1] < 0 || mid[0] > innerWidth || mid[1] > innerHeight) {
+          v.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          r = v.getBoundingClientRect();
+        }
+        return [r.left, r.top, r.width, r.height, flag(v.muted || v.volume === 0), flag(!v.paused), flag(v.loop),
           isFinite(v.duration) ? v.duration : v.duration === Infinity ? -1 : 0, F].join(",");
+      }
+      // Where the frame inside this one of that index is, for Watch's press: its content's left and top.
+      case "where": {
+        const inner = frames[value];
+        if (!inner) return "";
+        for (const el of document.querySelectorAll("iframe,frame,object,embed")) {
+          if (el.contentWindow !== inner) continue;
+          const r = el.getBoundingClientRect();
+          return (r.left + el.clientLeft) + "," + (r.top + el.clientTop);
+        }
+        return "";
       }
       // Watch's choice: it plays, in full screen. The player box goes full screen, as the site's own button does:
       // many players choose their quality from their box's size.

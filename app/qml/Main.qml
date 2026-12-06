@@ -608,6 +608,11 @@ T.ApplicationWindow {
 
     // Ends a page's full screen and gives the window back its mode, now: the page may be about to go (its tab
     // closed, another one or another screen in front), and then nothing would tell the window.
+    // Watch, from the menu or a play key.
+    function watch() {
+        watcher.start();
+    }
+
     function leaveFullScreen(view) {
         if (!view || !view.isFullScreen) {
             return;
@@ -682,6 +687,7 @@ T.ApplicationWindow {
         const view = currentView;
         switch (name) {
         case "home": goHome(); break;
+        case "watch": closeMenu(); watch(); break;
         case "back": if (view && view.canGoBack) { view.goBack(); closeMenu(); } break;
         case "forward": if (view && view.canGoForward) { view.goForward(); closeMenu(); } break;
         case "reload": if (view) { view.reload(); closeMenu(); } break;
@@ -988,6 +994,12 @@ T.ApplicationWindow {
                 }
             }
         }
+        // Watch: the page's main video, playing, in full screen.
+        Watch {
+            id: watcher
+            main: root
+        }
+
 
         // Sofa's controls over a page in full screen.
         VideoLayer {
