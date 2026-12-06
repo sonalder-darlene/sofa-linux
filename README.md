@@ -113,7 +113,7 @@ cd sofa-linux
 | `./sofa.sh check` | Prints the Qt and engine versions and which video formats this build plays |
 
 **Needs:** Qt 6.11 or newer with Qt WebEngine, KDE's Kirigami and
-[bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui) (KDE's components for TV apps), SQLite, Rust, CMake,
+[bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui) (KDE's components for TV apps), SQLite, OpenSSL's libcrypto, Rust, CMake,
 pkg-config and lld. Where the distribution has no bigscreen-ui package, the build fetches its release and builds it
 with Sofa, into a folder only Sofa uses (it then needs git and KDE's extra-cmake-modules, KI18n, KColorScheme and
 KCoreAddons, which `./sofa.sh deps` lists). That is

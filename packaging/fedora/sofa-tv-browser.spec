@@ -34,6 +34,8 @@ BuildRequires:  gcc-c++
 # The Rust and C++ parts are linked with lld (GNU ld gets the order of their static libraries wrong).
 BuildRequires:  lld
 BuildRequires:  pkgconfig(sqlite3)
+# The settings backup's password protection.
+BuildRequires:  pkgconfig(libcrypto)
 BuildRequires:  qt6-rpm-macros
 BuildRequires:  cmake(Qt6Core) >= 6.11
 BuildRequires:  cmake(Qt6Gui)

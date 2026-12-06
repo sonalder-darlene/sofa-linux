@@ -22,6 +22,7 @@ depends=(
   kirigami
   libgcc
   libstdc++
+  openssl
   'qt6-base>=6.11'
   qt6-declarative
   qt6-svg
