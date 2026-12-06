@@ -647,10 +647,14 @@ mod tests {
 
     #[test]
     fn many_ampersands_without_a_semicolon_decode_in_linear_time() {
-        let text = "&".repeat(400_000);
-        let started = std::time::Instant::now();
-        assert_eq!(decode(&text), text);
-        assert!(started.elapsed() < std::time::Duration::from_secs(1), "decoding took {:?}", started.elapsed());
+        // Linear, this takes milliseconds even on a busy machine; rescanning the rest at every `&` would take hours.
+        // The wide gap keeps the test from failing under load, and the thread keeps a slow decode from hanging it.
+        let text = "&".repeat(2_000_000);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(decode(&text) == text);
+        });
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)), Ok(true));
     }
 
     #[test]

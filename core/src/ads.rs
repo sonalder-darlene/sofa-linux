@@ -627,10 +627,17 @@ mod tests {
     fn a_request_made_while_the_lists_compile_waits_for_them() {
         let ads = std::sync::Arc::new(AdBlocker::new(true));
         ads.loading();
+        // Compiled here, so the other thread only has to hand the lists over: on a busy machine compiling could take
+        // longer than a request waits, and the test would fail for that.
+        let lists = CompiledLists::compile(&[ListText {
+            id: String::new(),
+            text: "ads.example\n".into(),
+            format: ListFormat::Hosts,
+        }]);
         let compiling = std::sync::Arc::clone(&ads);
         let loader = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(50));
-            compiling.load(["ads.example\n"]);
+            compiling.publish(lists);
         });
         assert!(ads.blocks(&request("https://ads.example/a.js", ResourceKind::Script)));
         assert!(ads.lists_host("https://ads.example/"));
