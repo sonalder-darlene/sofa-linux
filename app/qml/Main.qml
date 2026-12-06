@@ -73,6 +73,7 @@ T.ApplicationWindow {
 
     // Anything Sofa asks over the page or the start page: while one is up the arrows and OK belong to it.
     readonly property bool dialogOpen: playIn.asking || downloadList.asking || linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
+                                       || siteBlock.shown || pinPad.visible
                                        || engineNotice.visible || pageChoice.visible || pageText.visible
     // The question a page asked that is on screen: what answers the engine's request (called with whether the user
     // agreed, and the text typed), and the page it came from. Always answered: when the dialog closes, or when the
@@ -239,6 +240,7 @@ T.ApplicationWindow {
         if (id !== currentId) {
             leaveFullScreen(currentView);
             fieldStuck = false;
+            siteBlock.dismiss();
         }
         order.select(id);
         currentId = id;
@@ -787,6 +789,11 @@ T.ApplicationWindow {
         }
     }
 
+    // `view` was asked to open `url`, which Site filters block (`why`: {site, host, list}): the block screen.
+    function siteBlocked(view, url, why) {
+        siteBlock.show(view, url, why);
+    }
+
     // Opens the pop-up or redirect blocked last in the tab in sight, once.
     function allowOnce() {
         const target = currentView ? currentView.guard.takePending() : "";
@@ -820,8 +827,8 @@ T.ApplicationWindow {
 
     // Runs `action` once the parental PIN is entered, or at once when none is set. With `stay` (Settings, History)
     // an entered PIN counts for a while, until browsing is back; without it the PIN is asked every time. Leaving
-    // the pad puts the focus back where it was.
-    function withPin(title, stay, action) {
+    // the pad puts the focus back where it was, and runs `cancelled` when one is given.
+    function withPin(title, stay, action, cancelled) {
         if (!Lock.active || (stay && Lock.isOpen())) {
             action();
             return;
@@ -837,12 +844,14 @@ T.ApplicationWindow {
                     Lock.open();
                 }
                 action();
+            } else if (cancelled) {
+                cancelled();
             }
         });
     }
 
     readonly property bool inSettings: screen === "settings" || screen === "settingsPage" || screen === "setup"
-                                     || screen === "dns" || screen === "lists"
+                                     || screen === "dns" || screen === "lists" || screen === "sites"
 
     // Sofa left the screen: an unlock ends and a pad in sight goes; back in sight with Settings open, the PIN is
     // asked before they show, and leaving the pad goes back to browsing.
@@ -1025,6 +1034,11 @@ T.ApplicationWindow {
         }
         PlayIn {
             id: playIn
+            main: root
+        }
+        // The block screen of Site filters.
+        SiteBlock {
+            id: siteBlock
             main: root
         }
         // What pages ask to save: both profiles' downloads come here.
@@ -1278,6 +1292,13 @@ T.ApplicationWindow {
             } else if (value === "open") {
                 openInCurrent(link);
             } else if (value === "download") {
+                // Nothing is downloaded from a site Site filters block.
+                const siteBlocked = SiteFilters.listed(link);
+                if (siteBlocked !== "") {
+                    const why = JSON.parse(siteBlocked);
+                    notify(qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(why.list));
+                    return;
+                }
                 // The link the menu was opened on, saved instead of opened.
                 if (currentView) {
                     currentView.triggerWebAction(WebEngineView.DownloadLinkToDisk);
@@ -1426,6 +1447,10 @@ T.ApplicationWindow {
             root.openScreen("lists");
             listsScreen.start();
         }
+        onOpenSites: {
+            root.openScreen("sites");
+            sitesScreen.start();
+        }
         onSay: words => root.notify(words)
         onBack: root.screenBack()
     }
@@ -1457,6 +1482,15 @@ T.ApplicationWindow {
         id: listsScreen
         anchors.fill: parent
         visible: root.screen === "lists"
+        focus: visible
+        onSay: words => root.notify(words)
+        onBack: root.screenBack()
+    }
+
+    SiteFiltersScreen {
+        id: sitesScreen
+        anchors.fill: parent
+        visible: root.screen === "sites"
         focus: visible
         onSay: words => root.notify(words)
         onBack: root.screenBack()

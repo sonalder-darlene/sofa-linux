@@ -37,6 +37,14 @@ Item {
         if (!first) {
             return "";
         }
+        if (purpose === "site") {
+            // A Site filters list switched on: said only when its download failed (the switch went back).
+            return first.error !== "" ? qsTr("List update failed. %1").arg(first.error) : "";
+        }
+        if (purpose === "siteAdd") {
+            return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(first.error)
+                 : Words.count(first.rules, qsTr("%1 added: %n site"), qsTr("%1 added: %n sites")).arg(first.name);
+        }
         if (purpose === "add") {
             return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(first.error)
                  : Words.count(first.rules, qsTr("%1 added: %n rule"), qsTr("%1 added: %n rules")).arg(first.name);

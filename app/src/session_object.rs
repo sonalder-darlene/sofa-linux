@@ -252,6 +252,7 @@ impl qobject::Session {
 
     fn forget_private_choices(self: Pin<&mut Self>) {
         crate::ad_blocker().forget_private();
+        crate::site_filter().forget_private();
         self.ad_block_changed();
     }
 

@@ -69,6 +69,45 @@ Item {
             }
             return;
         }
+        // Site filters: a video from a blocked site, or led there by a redirect or its playlist, stays here.
+        const blocked = SiteFilters.checkVideo(answers, view.url.toString());
+        if (blocked === "wait") {
+            busy = true;
+            checking = { view: view, answers: answers, bySelf: bySelf };
+            return;
+        }
+        if (blocked !== "") {
+            tellBlocked(JSON.parse(blocked));
+            return;
+        }
+        choose(view, answers);
+    }
+
+    // The video being checked against Site filters: {view, answers, bySelf}.
+    property var checking: null
+
+    function tellBlocked(why) {
+        main.notify(qsTr("This video comes from %1, which is on the %2 list in Site filters.").arg(why.site).arg(why.list));
+    }
+
+    Connections {
+        target: SiteFilters
+        function onVideoChecked(answers, blocked) {
+            const asked = playIn.checking;
+            if (!asked || asked.answers !== answers) {
+                return;
+            }
+            playIn.checking = null;
+            playIn.busy = false;
+            if (blocked !== "") {
+                playIn.tellBlocked(JSON.parse(blocked));
+            } else if (playIn.main.currentView === asked.view) {
+                playIn.choose(asked.view, answers);
+            }
+        }
+    }
+
+    function choose(view, answers) {
         const players = JSON.parse(Players.installed());
         if (players.length === 0) {
             main.notify(qsTr("No other video player is installed."));

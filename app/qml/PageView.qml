@@ -303,6 +303,16 @@ WebEngineView {
         if (!request.isMainFrame) {
             return;
         }
+        // Site filters: a blocked site opens nowhere, whichever way it was asked for (typed, a link, a redirect,
+        // Back); the page before stays, and the block screen says why.
+        const siteBlocked = SiteFilters.listed(request.url.toString());
+        if (siteBlocked !== "") {
+            request.reject();
+            if (visible) {
+                main.siteBlocked(view, request.url.toString(), JSON.parse(siteBlocked));
+            }
+            return;
+        }
         // A page on the home network is looked up by this computer's DNS: no DNS service outside knows its name.
         Dns.opening(request.url.toString());
         const type = request.navigationType;

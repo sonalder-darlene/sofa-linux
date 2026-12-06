@@ -23,6 +23,7 @@ mod reply;
 mod resume_object;
 mod session_object;
 mod shell;
+mod site_filters_object;
 mod video_object;
 
 use std::process::ExitCode;
@@ -38,6 +39,7 @@ use sofa_core::hiding::HideTag;
 use sofa_core::popups::PressTag;
 use sofa_core::requests;
 use sofa_core::settings::{KeyFile, SETTINGS};
+use sofa_core::site_filters::{SiteAllowlist, SiteFilter};
 use sofa_core::video::PageKey;
 
 use options::{Mode, Options};
@@ -51,6 +53,8 @@ const MAIN_QML: &str = "qrc:/qt/qml/Sofa/qml/Main.qml";
 const CHECK_QML: &str = "qrc:/qt/qml/Sofa/qml/Check.qml";
 /// The sites where ad blocking is off, in the config folder beside `settings.conf`.
 const AD_ALLOWLIST_FILE: &str = "ad-blocking-off.txt";
+/// The sites let through Site filters from the block screen, in the config folder.
+const SITE_ALLOWLIST_FILE: &str = "site-filters-allowed.txt";
 
 fn main() -> ExitCode {
     let options = match Options::parse(std::env::args().skip(1)) {
@@ -166,13 +170,15 @@ fn chosen_engine() -> &'static SearchEngine {
 }
 
 /// The request rules, for what pages ask for and for what Sofa fetches itself: the ad blocker, and
-/// `SOFA_BLOCK_HOSTS`, a comma-separated host list for development, to see whole hosts blocked (pages included).
-/// Site filters come later through the same policy.
+/// `SOFA_BLOCK_HOSTS`, a comma-separated host list for development, to see whole hosts blocked (pages included),
+/// and Site filters.
 pub fn request_policy() -> &'static requests::RequestPolicy {
     static POLICY: OnceLock<requests::RequestPolicy> = OnceLock::new();
     POLICY.get_or_init(|| {
         let hosts = std::env::var("SOFA_BLOCK_HOSTS").unwrap_or_default();
-        requests::RequestPolicy::with_blocked_hosts(hosts.split(',')).with_ad_blocker(Arc::clone(ad_blocker()))
+        requests::RequestPolicy::with_blocked_hosts(hosts.split(','))
+            .with_ad_blocker(Arc::clone(ad_blocker()))
+            .with_site_filter(Arc::clone(site_filter()))
     })
 }
 
@@ -210,6 +216,12 @@ fn fetch_and_report(address: &str, app: std::pin::Pin<&mut QGuiApplication>) -> 
 pub fn ad_blocker() -> &'static Arc<AdBlocker> {
     static ADS: OnceLock<Arc<AdBlocker>> = OnceLock::new();
     ADS.get_or_init(|| Arc::new(AdBlocker::new(true)))
+}
+
+/// Site filters: the whole sites every profile's requests, and Sofa's own fetches, may not reach.
+pub fn site_filter() -> &'static Arc<SiteFilter> {
+    static SITES: OnceLock<Arc<SiteFilter>> = OnceLock::new();
+    SITES.get_or_init(|| Arc::new(SiteFilter::new()))
 }
 
 /// The tag of the press script's reports for this run (the pop-up rules, `PopupGuard`).
@@ -251,7 +263,8 @@ fn read_ad_choices() {
     let settings = KeyFile::load(config.as_ref().map(|d| d.join("settings.conf")), SETTINGS);
     let ads = ad_blocker();
     ads.set_enabled(settings.get("adblock") == "true");
-    ads.set_allowlist(AdAllowlist::load(config.map(|d| d.join(AD_ALLOWLIST_FILE))));
+    ads.set_allowlist(AdAllowlist::load(config.as_ref().map(|d| d.join(AD_ALLOWLIST_FILE))));
+    site_filter().set_allowlist(SiteAllowlist::load(config.map(|d| d.join(SITE_ALLOWLIST_FILE))));
 }
 
 /// Compiles the ad blocker's lists on a worker thread, so the window doesn't wait. The first pages' requests wait for

@@ -46,6 +46,8 @@ fn main() {
         "qml/Pointer.qml",
         "qml/SearchScreen.qml",
         "qml/SettingsScreen.qml",
+        "qml/SiteBlock.qml",
+        "qml/SiteFiltersScreen.qml",
         "qml/SetupScreen.qml",
         "qml/SiteCard.qml",
         "qml/SiteIcon.qml",
@@ -76,6 +78,7 @@ fn main() {
             "src/page_rules_object.rs",
             "src/fetch.rs",
             "src/filters_object.rs",
+            "src/site_filters_object.rs",
             "src/bookmark_fetch_object.rs",
             "src/video_object.rs",
         ])

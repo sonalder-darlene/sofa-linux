@@ -39,6 +39,14 @@ Item {
         if (!inFront || asking) {
             return;
         }
+        // Nothing is downloaded from a site Site filters block (the engine stops the request itself as well).
+        const siteBlocked = SiteFilters.listed(request.url.toString());
+        if (siteBlocked !== "") {
+            const why = JSON.parse(siteBlocked);
+            request.cancel();
+            main.notify(qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(why.list));
+            return;
+        }
         const folder = DownloadFiles.folder();
         if (folder === "") {
             main.notify(qsTr("Download failed: %1").arg(qsTr("there is no Downloads folder")));

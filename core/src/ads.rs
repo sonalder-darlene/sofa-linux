@@ -409,6 +409,12 @@ impl AdBlocker {
         blocked
     }
 
+    /// Counts a request blocked on the page at `page` by something other than the ad lists (Site filters), so the
+    /// menu's count includes it.
+    pub fn note_blocked(&self, page: &str) {
+        self.blocked.note(page);
+    }
+
     /// How many requests were blocked on the site of the page at `page` since this was last asked for it
     /// ([`BlockedCounts::take`]).
     #[must_use]

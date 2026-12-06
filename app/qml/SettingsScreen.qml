@@ -28,6 +28,7 @@ BigscreenUI.ScrollablePage {
     // A page of its own is asked for: "menu" (Menu buttons).
     signal pageRequested(string name)
     signal openLists()
+    signal openSites()
     // Something to say in passing (a toast).
     signal say(string words)
     signal back()
@@ -93,6 +94,12 @@ BigscreenUI.ScrollablePage {
     // The filter lists: {rules, stronger, …} (FilterLists.state).
     readonly property var filterLists: (revision, JSON.parse(FilterLists.state()))
     readonly property bool autoUpdateLists: setting("auto_update_lists", revision) === "true"
+    // Site filters' row: Off, the lists that are on, or how many.
+    readonly property string sitesValue: sitesOn(revision)
+    function sitesOn(revision) {
+        const on = JSON.parse(SiteFilters.state()).on;
+        return on.length === 0 ? qsTr("Off") : on.length <= 2 ? on.join(", ") : qsTr("%1 on").arg(on.length);
+    }
 
     function setAutoUpdateLists(on) {
         Session.setValue("auto_update_lists", on ? "true" : "false");
@@ -159,7 +166,7 @@ BigscreenUI.ScrollablePage {
 
     function askClearNow() {
         choice.ask(qsTr("Clear browsing data now"),
-                   qsTr("Delete cookies, site storage, cache, history, saved site icons and where you stopped videos? Bookmarks and Quick access are kept. Open pages load again."),
+                   qsTr("Delete cookies, site storage, cache, history, saved site icons and where you stopped videos? Bookmarks, Quick access and the sites you allowed in Site filters are kept. Open pages load again."),
                    [{ text: qsTr("Clear"), value: true }, { text: qsTr("Cancel"), value: false }],
                    clear => {
             if (clear) {
@@ -173,7 +180,7 @@ BigscreenUI.ScrollablePage {
     function askPin() {
         if (!Lock.active) {
             choice.ask(qsTr("Parental PIN"),
-                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• turns private browsing on\n• deletes History\n• imports bookmarks\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
+                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• lets a site through Site filters\n• turns private browsing on\n• deletes History\n• imports bookmarks\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
                        [{ text: qsTr("Choose a PIN"), value: true }],
                        () => pinPad.choose(ok => {
                            pinRow.forceActiveFocus();
@@ -448,6 +455,17 @@ BigscreenUI.ScrollablePage {
             onClicked: {
                 screen.lastRow = listsRow;
                 screen.openLists();
+            }
+        }
+        SettingsRow {
+            id: sitesRow
+            Layout.fillWidth: true
+            icon.name: "view-filter"
+            text: qsTr("Site filters")
+            value: screen.sitesValue
+            onClicked: {
+                screen.lastRow = sitesRow;
+                screen.openSites();
             }
         }
         SettingsRow {

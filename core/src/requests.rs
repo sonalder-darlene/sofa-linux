@@ -1,9 +1,9 @@
 //! Which requests a page may make.
 //!
 //! Every request the web engine is about to send comes through [`RequestPolicy::should_block`]: first a plain list
-//! of hosts (a development aid), then the ad blocker ([`crate::ads`]). What Sofa fetches itself, for no page
-//! (a filter list, a file to import), comes through [`RequestPolicy::blocks_fetch`]. Site filters build on this same
-//! seam.
+//! of hosts (a development aid), then Site filters ([`crate::site_filters`]), whatever the ad blocker's switches say,
+//! then the ad blocker ([`crate::ads`]). What Sofa fetches itself, for no page (a filter list, a file to import),
+//! comes through [`RequestPolicy::blocks_fetch`]: the host list and Site filters.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use std::sync::Arc;
 use url::Url;
 
 use crate::ads::AdBlocker;
+use crate::site_filters::SiteFilter;
 
 /// What a request is for, as the web engine reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +82,7 @@ pub struct Request<'a> {
 pub struct RequestPolicy {
     blocked_hosts: HashSet<Box<str>>,
     ads: Option<Arc<AdBlocker>>,
+    sites: Option<Arc<SiteFilter>>,
 }
 
 impl RequestPolicy {
@@ -100,7 +102,7 @@ impl RequestPolicy {
             .filter(|h| !h.is_empty())
             .map(String::into_boxed_str)
             .collect();
-        Self { blocked_hosts, ads: None }
+        Self { blocked_hosts, ads: None, sites: None }
     }
 
     /// This policy, with `ads` deciding about ads and trackers as well.
@@ -110,21 +112,46 @@ impl RequestPolicy {
         self
     }
 
+    /// This policy, with Site filters blocking whole sites as well: pages, everything on them, and what Sofa fetches
+    /// itself.
+    #[must_use]
+    pub fn with_site_filter(mut self, sites: Arc<SiteFilter>) -> Self {
+        self.sites = Some(sites);
+        self
+    }
+
     /// Whether `request` must not be sent. An address that doesn't parse, or has no host, is let through: the
     /// engine itself refuses what it can't load.
     #[must_use]
     pub fn should_block(&self, request: &Request<'_>) -> bool {
-        self.blocks_host(request.url) || self.ads.as_ref().is_some_and(|ads| ads.blocks(request))
+        if self.blocks_host(request.url) {
+            return true;
+        }
+        if self.blocks_site(request.url) {
+            // Counted with what ad blocking stopped on the page; the page itself isn't one of its parts.
+            if request.kind != ResourceKind::Page
+                && let Some(ads) = &self.ads
+            {
+                ads.note_blocked(request.first_party);
+            }
+            return true;
+        }
+        self.ads.as_ref().is_some_and(|ads| ads.blocks(request))
+    }
+
+    fn blocks_site(&self, url: &str) -> bool {
+        self.sites.as_ref().is_some_and(|sites| sites.listed(url).is_some())
     }
 
     /// Whether Sofa itself must not fetch `url`, a file asked for no page ([`crate::fetch`]). The engine asks this
     /// for the address of such a fetch and again for every address it is sent on to, before that one is contacted.
     ///
-    /// The ad lists are not asked: they judge the parts of pages, and a list that named the address it is updated
-    /// from could never be updated again.
+    /// Site filters are asked, so a blocked site can't be reached through Sofa's own fetches either. The ad lists
+    /// are not: they judge the parts of pages, and a list that named the address it is updated from could never be
+    /// updated again.
     #[must_use]
     pub fn blocks_fetch(&self, url: &str) -> bool {
-        self.blocks_host(url)
+        self.blocks_host(url) || self.blocks_site(url)
     }
 
     fn blocks_host(&self, url: &str) -> bool {
@@ -150,6 +177,7 @@ fn host_and_parents(host: &str) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::site_filters::{SiteList, SiteSet};
 
     fn get(url: &str) -> Request<'_> {
         Request { url, first_party: "", kind: ResourceKind::Other }
@@ -208,6 +236,44 @@ mod tests {
         assert!(!policy.blocks_fetch("https://lists.example/list.txt"));
         // A list can be fetched from a host the ad lists name.
         assert!(!policy.blocks_fetch("https://ads.example/list.txt"));
+    }
+
+    fn site_filter(text: &str) -> Arc<SiteFilter> {
+        let sites = Arc::new(SiteFilter::new());
+        sites.publish(vec![SiteList { id: "u1".to_owned(), name: "Mine".to_owned(), sites: SiteSet::parse(text) }]);
+        sites
+    }
+
+    #[test]
+    fn site_filters_block_pages_and_their_parts_with_ad_blocking_off() {
+        let ads = Arc::new(AdBlocker::new(false));
+        let sites = site_filter("casino.example\n");
+        let policy = RequestPolicy::default().with_ad_blocker(Arc::clone(&ads)).with_site_filter(Arc::clone(&sites));
+        let page = Request { url: "https://www.casino.example/", first_party: "", kind: ResourceKind::Page };
+        let image = Request {
+            url: "https://img.casino.example/a.png",
+            first_party: "https://news.example/",
+            kind: ResourceKind::Image,
+        };
+        let other = Request {
+            url: "https://news.example/a.png",
+            first_party: "https://news.example/",
+            kind: ResourceKind::Image,
+        };
+        assert!(policy.should_block(&page) && policy.should_block(&image) && !policy.should_block(&other));
+        // The parts count as blocked on the page that asked for them.
+        assert_eq!(ads.take_blocked("https://news.example/"), 1);
+        // An allowed site passes again, everywhere.
+        assert!(matches!(sites.allow("https://casino.example/", false), Ok(Some(_))));
+        assert!(!policy.should_block(&page) && !policy.should_block(&image));
+    }
+
+    #[test]
+    fn what_sofa_fetches_itself_is_held_to_site_filters() {
+        let policy = RequestPolicy::default().with_site_filter(site_filter("casino.example\n"));
+        assert!(policy.blocks_fetch("https://casino.example/video.mp4"));
+        assert!(policy.blocks_fetch("https://cdn.casino.example/list.txt"));
+        assert!(!policy.blocks_fetch("https://lists.example/list.txt"));
     }
 
     #[test]

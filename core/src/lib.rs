@@ -37,6 +37,7 @@ pub mod requests;
 pub mod resume;
 pub mod settings;
 pub(crate) mod sha256;
+pub mod site_filters;
 pub mod sites;
 pub mod sqlite;
 pub mod stand_in;
