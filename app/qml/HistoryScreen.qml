@@ -42,6 +42,8 @@ BigscreenUI.Page {
             list.forceActiveFocus();
         } else {
             screen.forceActiveFocus();
+            // Nothing takes the focus here, so a screen reader is told what the screen holds.
+            screen.Accessible.announce([list.Accessible.name, empty.text, empty.explanation].join(". "));
         }
     }
 
@@ -85,6 +87,7 @@ BigscreenUI.Page {
         }
 
         BigscreenUI.PlaceholderMessage {
+            id: empty
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.gridUnit * 4
             Layout.preferredWidth: implicitWidth

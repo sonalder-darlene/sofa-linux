@@ -312,6 +312,8 @@ FocusScope {
                     visible: shownByUser && (inApp || !menu.appMode)
                     opacity: available ? 1 : 0.4
                     Accessible.name: text
+                    // What the grey shows, said to a screen reader.
+                    Accessible.description: available ? "" : qsTr("Not available here")
                     onActiveFocusChanged: if (activeFocus) {
                         menu.lastFocused = objectName;
                         buttonScroller.reveal(this);

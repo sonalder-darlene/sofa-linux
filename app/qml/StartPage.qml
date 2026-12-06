@@ -330,10 +330,14 @@ BigscreenUI.Page {
 
     component TopButton: BigscreenUI.Button {
         property string label
+        // A switch (Private, Ad blocker) is read under its name with its state, which is said again when it changes.
+        // (The button's own checked state isn't passed on: it isn't checkable, OK runs an action.)
+        property bool toggle: false
+        property string toggleName
         Layout.alignment: Qt.AlignVCenter
         flat: true
         text: page.compact ? "" : label
-        Accessible.name: label
+        Accessible.name: toggle ? (checked ? qsTr("%1: on") : qsTr("%1: off")).arg(toggleName) : label
     }
 
     component CardRail: BigscreenUI.ContentRail {
@@ -342,6 +346,9 @@ BigscreenUI.Page {
         property bool shownByUser: true
         Keys.onUpPressed: page.moveRow(rail, -1)
         Keys.onDownPressed: page.moveRow(rail, 1)
+        // Read as a list named by its title (the lines of Bookmarks under the first one's).
+        Accessible.role: Accessible.List
+        Accessible.name: title
     }
 
     component Card: SiteCard {
@@ -394,6 +401,7 @@ BigscreenUI.Page {
                         focus: true
                         icon.name: page.privateMode ? "view-private" : "search"
                         text: qsTr("Search or type a web address")
+                        Accessible.role: Accessible.Button
                         textFont.pixelSize: BigscreenUI.Units.headingFontPixelSize
                         onClicked: page.search()
                     }
@@ -406,6 +414,8 @@ BigscreenUI.Page {
                             objectName: modelData
                             icon.name: page.buttonKinds[modelData].icon
                             label: page.buttonKinds[modelData].label
+                            toggle: modelData === "private" || modelData === "adblock"
+                            toggleName: page.buttonKinds[modelData].name
                             checked: modelData === "private" && page.privateMode
                                      || modelData === "adblock" && page.adBlock
                             onClicked: page.pressButton(modelData)
@@ -473,6 +483,7 @@ BigscreenUI.Page {
         // The further lines of Bookmarks, under the one title.
         CardRail {
             id: bookmarkRow2
+            Accessible.name: bookmarkRow.title
             model: page.bookmarkCards.slice(page.layout.perRow, page.layout.perRow * 2)
             delegate: Card {
                 onClicked: page.open(bookmarkRow2, modelData, index)
@@ -480,6 +491,7 @@ BigscreenUI.Page {
         }
         CardRail {
             id: bookmarkRow3
+            Accessible.name: bookmarkRow.title
             model: page.bookmarkCards.slice(page.layout.perRow * 2, page.layout.perRow * 3)
             delegate: Card {
                 onClicked: page.open(bookmarkRow3, modelData, index)
@@ -487,6 +499,7 @@ BigscreenUI.Page {
         }
         CardRail {
             id: bookmarkRow4
+            Accessible.name: bookmarkRow.title
             model: page.bookmarkCards.slice(page.layout.perRow * 3, page.layout.perRow * 4)
             delegate: Card {
                 onClicked: page.open(bookmarkRow4, modelData, index)

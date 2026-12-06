@@ -25,6 +25,8 @@ BigscreenUI.Page {
     function start() {
         at = 0;
         settle();
+        // With nothing to focus, a screen reader is told what the screen holds.
+        if (visible && count === 0) screen.Accessible.announce([list.Accessible.name, empty.text].join(". "));
     }
 
     // The line under a download's name: the site, the size, and what it is doing.
@@ -156,6 +158,7 @@ BigscreenUI.Page {
         }
 
         BigscreenUI.PlaceholderMessage {
+            id: empty
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.gridUnit * 4
             Layout.preferredWidth: implicitWidth

@@ -28,6 +28,15 @@ BigscreenUI.MediaCard {
     text: title
     subtitle: detail
     opacity: moving ? 0.75 : 1
+    // For a screen reader: a button, named by its title (and its line under it), then the site it opens; while it is
+    // carried, how to move it.
+    Accessible.role: Accessible.Button
+    Accessible.description: moving ? qsTr("Moving. Left and Right move it, OK puts it here.") : host(url) !== title ? host(url) : ""
+
+    // The site an address belongs to, as people say it ("example.com").
+    function host(address) {
+        return address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/[/?#].*$/, "").replace(/^www\./, "");
+    }
 
     // A long press of OK on a card without actions opens it, as a short one does.
     onPressAndHold: holdable ? held() : clicked()

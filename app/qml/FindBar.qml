@@ -83,6 +83,10 @@ FocusScope {
         function onFindTextFinished(result) {
             bar.active = result.activeMatch;
             bar.total = result.numberOfMatches;
+            // The count is said as it comes, wherever the focus is (the field or a button).
+            if (bar.showing && count.text !== "") {
+                count.Accessible.announce(count.text);
+            }
         }
     }
 
@@ -120,6 +124,7 @@ FocusScope {
             Layout.preferredHeight: Layout.preferredWidth
             source: "edit-find"
             color: Kirigami.Theme.disabledTextColor
+            Accessible.ignored: true
         }
 
         BigscreenUI.TextField {
