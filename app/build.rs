@@ -48,6 +48,7 @@ fn main() {
         "qml/PlayIn.qml",
         "qml/PinPad.qml",
         "qml/Pointer.qml",
+        "qml/ScrollSign.qml",
         "qml/SearchScreen.qml",
         "qml/SettingsScreen.qml",
         "qml/SiteBlock.qml",

@@ -358,6 +358,7 @@ FocusScope {
                     text: qsTr("Allow once: open the pop-up or redirect just blocked")
                     visible: menu.allowPending
                 }
+                MenuButton { objectName: "scroll"; icon.name: "transform-browse"; text: qsTr("Scroll mode"); available: menu.webPage }
                 MenuButton {
                     objectName: "pointer"
                     slotLabel: qsTr("Pointer")

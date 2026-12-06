@@ -108,7 +108,7 @@ T.ApplicationWindow {
         target: root.host
         property: "remoteKeys"
         value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
-               && (root.currentView.isFullScreen || root.pointerOn)
+               && (root.currentView.isFullScreen || root.pointerOn || pointer.scrollMode)
                && !findBar.activeFocus
     }
 
@@ -739,6 +739,7 @@ T.ApplicationWindow {
         case "forward": if (view && view.canGoForward) { view.goForward(); closeMenu(); } break;
         case "reload": if (view) { view.loading ? view.stop() : view.reload(); closeMenu(); } break;
         case "find": closeMenu(); findBar.open(); break;
+        case "scroll": if (view) { closeMenu(); pointer.setScrollMode(true); } break;
         case "address":
             openScreen("search");
             searchScreen.start(currentUrl);
@@ -1044,6 +1045,10 @@ T.ApplicationWindow {
         LoadingBar {
             z: 9
             view: root.currentView
+        }
+        ScrollSign {
+            z: 10
+            active: pointer.scrollMode
         }
 
         Pointer {
