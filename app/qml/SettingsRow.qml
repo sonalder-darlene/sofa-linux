@@ -13,6 +13,7 @@ BigscreenUI.ButtonDelegate {
     // What is chosen now, such as "Default".
     property string value: ""
 
+    Accessible.role: Accessible.Button
     Accessible.name: value !== "" ? text + ", " + value : text
     Accessible.description: description
     descriptionItem.maximumLineCount: 2

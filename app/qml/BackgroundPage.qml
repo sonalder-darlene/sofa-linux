@@ -422,7 +422,7 @@ BigscreenUI.Page {
                     choice.ask(qsTr("Dim"), "", page.dims, value => {
                         Session.setValue("home_dim", value);
                         page.revision++;
-                    }, Math.max(0, page.dims.findIndex(d => d.value === page.current.dim)));
+                    }, Math.max(0, page.dims.findIndex(d => d.value === page.current.dim)), true);
                 }
                 Keys.onUpPressed: (removeRow.visible ? removeRow : chooseRow).forceActiveFocus()
                 Keys.onDownPressed: {}

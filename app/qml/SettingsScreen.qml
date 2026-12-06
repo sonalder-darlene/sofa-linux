@@ -149,7 +149,7 @@ BigscreenUI.ScrollablePage {
             Session.setValue("history_days", value);
             Library.keepHistoryFor(Number(value));
             revision++;
-        }, Math.max(0, historyChoices.findIndex(c => c.value === historyDays)));
+        }, Math.max(0, historyChoices.findIndex(c => c.value === historyDays)), true);
     }
 
     readonly property string textZoom: setting("text_zoom", revision)
@@ -161,7 +161,7 @@ BigscreenUI.ScrollablePage {
             Session.setValue("text_zoom", value);
             revision++;
             screen.pageLookChanged();
-        }, Math.max(0, sizes.findIndex(s => s.value === textZoom)));
+        }, Math.max(0, sizes.findIndex(s => s.value === textZoom)), true);
     }
 
     readonly property var pointerSpeeds: [
@@ -176,7 +176,7 @@ BigscreenUI.ScrollablePage {
         choice.ask(qsTr("Pointer speed"), "", pointerSpeeds, value => {
             Session.setValue("cursor_speed", value);
             revision++;
-        }, Math.max(0, pointerSpeeds.findIndex(s => s.value === pointerSpeed)));
+        }, Math.max(0, pointerSpeeds.findIndex(s => s.value === pointerSpeed)), true);
     }
 
     readonly property bool clearOnExit: setting("clear_on_exit", revision) === "true"
@@ -245,7 +245,7 @@ BigscreenUI.ScrollablePage {
         choice.ask(qsTr("Play in…"), qsTr("The app videos are sent to."), options, value => {
             Session.setValue("video_player", value);
             revision++;
-        }, Math.max(0, options.findIndex(o => o.value === chosen)));
+        }, Math.max(0, options.findIndex(o => o.value === chosen)), options.some(o => o.value === chosen));
     }
 
     function about() {
@@ -286,7 +286,7 @@ BigscreenUI.ScrollablePage {
                 Session.setValue("open_at_start", value);
                 revision++;
             }
-        }, Math.max(0, options.findIndex(o => o.value === current)));
+        }, Math.max(0, options.findIndex(o => o.value === current)), true);
     }
 
     function askStartPage() {
@@ -317,6 +317,8 @@ BigscreenUI.ScrollablePage {
 
         BigscreenUI.ButtonDelegate {
             id: engineRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "search"
             text: qsTr("Search engine")
@@ -328,6 +330,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: openRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "go-home"
             text: qsTr("Open at start")
@@ -423,6 +427,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: playerRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "applications-multimedia"
             text: qsTr("Play in…")
@@ -475,6 +481,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: listsRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "view-list-details"
             text: qsTr("Filter lists")
@@ -508,6 +516,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: dnsRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "network-server"
             text: qsTr("DNS")
@@ -522,6 +532,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: historyRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "view-history"
             text: qsTr("Keep history for")
@@ -545,6 +557,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: clearNowRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "edit-clear-all"
             text: qsTr("Clear browsing data now")
@@ -587,6 +601,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: aboutRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "help-about"
             text: qsTr("About Sofa")

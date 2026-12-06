@@ -188,6 +188,8 @@ BigscreenUI.ScrollablePage {
             id: rows
             model: screen.lists
             delegate: BigscreenUI.ButtonDelegate {
+                Accessible.role: Accessible.Button
+                Accessible.description: description
                 required property var modelData
                 Layout.fillWidth: true
                 icon.name: modelData.enabled ? "checkbox" : "dialog-cancel"
@@ -210,6 +212,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: addRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "list-add"
             text: qsTr("Add a list")
@@ -219,6 +223,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: allRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "download"
             text: qsTr("Update all lists")

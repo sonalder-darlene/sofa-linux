@@ -75,6 +75,8 @@ BigscreenUI.Page {
                 delegate: BigscreenUI.ButtonDelegate {
                     required property var modelData
                     required property int index
+                    Accessible.role: Accessible.Button
+                    Accessible.description: description
                     Layout.fillWidth: true
                     objectName: modelData.id
                     text: page.names[modelData.id] || modelData.id
