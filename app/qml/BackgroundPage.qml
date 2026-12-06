@@ -21,7 +21,11 @@ BigscreenUI.Page {
     readonly property var looks: JSON.parse(Backdrop.looks(dark))
     readonly property var current: (revision, Backdrop.revision,
         JSON.parse(Backdrop.read(Session.value("home_background"), Session.value("home_dim"), dark)))
-    readonly property bool hasPicture: (revision, Backdrop.revision, Backdrop.pictureUrl() !== "")
+    // The revisions are handed in as arguments: named in a comma expression they would not count as dependencies.
+    readonly property bool hasPicture: pictureKept(revision, Backdrop.revision)
+    function pictureKept(revision, pictureRevision) {
+        return Backdrop.pictureUrl() !== "";
+    }
     // The swatches, line by line: [{stored, name, colors, kind}].
     readonly property var lines: [
         [{ stored: "", name: qsTr("The theme's own background"), colors: [], kind: "theme" }]

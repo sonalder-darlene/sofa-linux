@@ -23,7 +23,11 @@ BigscreenUI.ScrollablePage {
     // What takes the focus back when a question closes: a list's id, or "auto", "add", "all".
     property string lastKey: ""
 
-    readonly property bool autoUpdate: (revision, Session.value("auto_update_lists") === "true")
+    // `revision` is handed in as an argument: named in a comma expression it would not count as a dependency.
+    readonly property bool autoUpdate: setting("auto_update_lists", revision) === "true"
+    function setting(key, revision) {
+        return Session.value(key);
+    }
 
     signal back()
     // Something to say in passing (a toast).
