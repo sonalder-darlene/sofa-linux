@@ -20,6 +20,7 @@ mod paths;
 mod players_object;
 mod popup_object;
 mod reply;
+mod resume_object;
 mod session_object;
 mod shell;
 mod video_object;

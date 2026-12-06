@@ -33,6 +33,8 @@ Item {
 
     // "Always play in another app": this full screen's video was handed over, or tried.
     property bool handedOver: false
+    // "Continue from": this full screen's video was looked up.
+    property bool resumeOffered: false
 
     // The notice that stays until taken away ("" for none), and whether a timed one is up over it.
     property string lasting: ""
@@ -66,8 +68,26 @@ Item {
         }
     }
 
+    // "Continue from": where a long video is gets kept, and a place kept from before is offered once per full screen.
+    function rememberPlace() {
+        if (!active || video.duration <= 0) {
+            return;
+        }
+        const url = view.url.toString();
+        if (!resumeOffered) {
+            resumeOffered = true;
+            const at = Resume.offer(url, video.position, main.privateMode);
+            if (at >= 0 && !covered) {
+                bar.offerResume(at);
+            }
+        }
+        Resume.remember(url, video.position, video.duration, video.paused, main.privateMode);
+    }
+
     function reset() {
         bar.hide();
+        bar.clearResume();
+        resumeOffered = false;
         info.hide();
         handedOver = false;
         fast.visible = false;
@@ -115,12 +135,16 @@ Item {
         }
         // "Always play in another app": once per full screen, when the video has really started.
         function onPositionChanged() {
+            layer.rememberPlace();
             const video = layer.video;
             if (layer.active && !layer.handedOver && !layer.covered && Session.value("force_external_player") === "true"
                     && Players.goesByItself(video.position, video.duration, video.paused)) {
                 layer.handedOver = true;
                 layer.main.playElsewhere(true);
             }
+        }
+        function onPausedChanged() {
+            layer.rememberPlace();
         }
         function onStillLoading(on) {
             layer.lastingNotice(on ? qsTr("The video is still loading. The site may be slow or out of reach.") : "");
