@@ -663,8 +663,6 @@ T.ApplicationWindow {
         onTriggered: root.fieldStuck = root.currentView !== null && root.host.editing()
     }
 
-    // Ends a page's full screen and gives the window back its mode, now: the page may be about to go (its tab
-    // closed, another one or another screen in front), and then nothing would tell the window.
     // Watch, from the menu or a play key.
     function watch() {
         watcher.start();
@@ -680,6 +678,8 @@ T.ApplicationWindow {
         playIn.start(bySelf);
     }
 
+    // Ends a page's full screen and gives the window back its mode, now: the page may be about to go (its tab
+    // closed, another one or another screen in front), and then nothing would tell the window.
     function leaveFullScreen(view) {
         if (!view || !view.isFullScreen) {
             return;

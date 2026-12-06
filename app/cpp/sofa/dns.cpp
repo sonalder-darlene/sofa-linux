@@ -80,12 +80,12 @@ void DohClient::ask(int token, const QString &address, const QString &queryHex)
     request.setRawHeader(QByteArrayLiteral("Accept"), QByteArrayLiteral("application/dns-message"));
     // No User-Agent of Sofa's own: Qt's plain default tells one asker from another no better than none.
     request.setTransferTimeout(timeoutMs);
-    auto *clock = new QElapsedTimer;
-    clock->start();
+    // Held by the answer's handler itself: nothing is left behind when the reply goes unanswered (Sofa closing).
+    QElapsedTimer clock;
+    clock.start();
     QNetworkReply *reply = m_network->post(request, QByteArray::fromHex(queryHex.toLatin1()));
     connect(reply, &QNetworkReply::finished, this, [this, reply, token, clock] {
-        const int ms = static_cast<int>(clock->elapsed());
-        delete clock;
+        const int ms = static_cast<int>(clock.elapsed());
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->error() != QNetworkReply::NoError && status == 0) {

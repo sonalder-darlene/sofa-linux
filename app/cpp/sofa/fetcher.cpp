@@ -5,8 +5,6 @@
 
 #include <limits>
 
-#include <limits>
-
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
