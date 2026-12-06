@@ -156,11 +156,25 @@ BigscreenUI.ScrollablePage {
 
     function about() {
         const engine = JSON.parse(Session.engineInfo());
-        choice.tell(qsTr("Sofa %1").arg(Core.version),
-                    qsTr("A TV web browser for KDE Plasma Bigscreen. Free software under the GNU GPL version 3. Sofa has no servers and no accounts of its own, and sends nothing about you anywhere. Bookmarks, history and settings stay on this computer.")
+        choice.ask(qsTr("Sofa %1").arg(Core.version),
+                    qsTr("A TV web browser for KDE Plasma Bigscreen. Sofa has no servers and no accounts of its own, and sends nothing about you anywhere. Bookmarks, history and settings stay on this computer.")
                     + "\n\n"
                     + qsTr("Web engine: Qt WebEngine on Qt %1, built from Chromium %2, with Chromium's security fixes up to version %3.")
-                          .arg(engine.qt).arg(engine.chromium).arg(engine.fixes));
+                          .arg(engine.qt).arg(engine.chromium).arg(engine.fixes)
+                    + "\n\n"
+                    + qsTr("Sofa is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3. It comes with no warranty."),
+                    [
+                        { text: qsTr("OK"), value: "" },
+                        { text: qsTr("Licence"), value: "licence" },
+                        { text: qsTr("Third-party"), value: "notices" }
+                    ], value => {
+            // After the dialog has closed: one dialog at a time holds the keys.
+            if (value === "licence") {
+                Qt.callLater(() => reader.show(qsTr("Licence"), Core.licence()));
+            } else if (value === "notices") {
+                Qt.callLater(() => reader.show(qsTr("Third-party"), Core.notices()));
+            }
+        }, 0);
     }
 
     function askOpenAtStart() {
@@ -375,11 +389,17 @@ BigscreenUI.ScrollablePage {
 
     ChoiceDialog {
         id: choice
-        onClosed: if (screen.visible && !text.visible) screen.lastRow.forceActiveFocus()
+        onClosed: if (screen.visible && !text.visible && !reader.visible) screen.lastRow.forceActiveFocus()
     }
 
     TextDialog {
         id: text
         onClosed: if (screen.visible && !choice.visible) screen.lastRow.forceActiveFocus()
+    }
+
+    // The licence and the third-party notices, from About.
+    LongTextDialog {
+        id: reader
+        onClosed: if (screen.visible) screen.lastRow.forceActiveFocus()
     }
 }

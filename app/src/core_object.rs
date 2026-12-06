@@ -26,6 +26,12 @@ pub mod qobject {
         /// The ways to donate that Support Sofa lists: `[{id, address, short}]`.
         #[qinvokable]
         fn coins(&self) -> QString;
+        /// The licence Sofa comes under, in full.
+        #[qinvokable]
+        fn licence(&self) -> QString;
+        /// The notices for what Sofa includes from others, in full.
+        #[qinvokable]
+        fn notices(&self) -> QString;
         /// The page sizes Settings offers, in percent: a JSON array of numbers.
         #[qinvokable]
         #[cxx_name = "textSizes"]
@@ -66,6 +72,14 @@ impl qobject::Core {
             .map(|c| serde_json::json!({ "id": c.id, "address": c.address, "short": sofa_core::donations::short(c.address) }))
             .collect();
         crate::reply::text(&serde_json::Value::Array(list))
+    }
+
+    fn licence(&self) -> QString {
+        QString::from(include_str!("../../LICENSE"))
+    }
+
+    fn notices(&self) -> QString {
+        QString::from(include_str!("../../NOTICE.md"))
     }
 
     fn text_sizes(&self) -> QString {

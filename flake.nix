@@ -40,6 +40,8 @@
           root = ./.;
           fileset = lib.fileset.unions [
             ./APP_ID ./Cargo.toml ./Cargo.lock ./CMakeLists.txt ./core ./app ./data ./doc ./tests
+            # Shown in About.
+            ./LICENSE ./NOTICE.md
           ];
         };
         cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
