@@ -745,6 +745,8 @@ T.ApplicationWindow {
     }
 
     function notify(text) {
+        // Long enough to read from the sofa: longer for more words.
+        toast.timeout = Core.noticeMs(text);
         toast.show(text, "");
     }
 

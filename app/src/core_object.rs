@@ -19,6 +19,10 @@ pub mod qobject {
         /// Prints one line of the `--check` report on standard output.
         #[qinvokable]
         fn report(&self, line: &QString);
+        /// How long the notice `text` stays on screen, in milliseconds: longer for more words.
+        #[qinvokable]
+        #[cxx_name = "noticeMs"]
+        fn notice_ms(&self, text: &QString) -> i32;
         /// The ways to donate that Support Sofa lists: `[{id, address, short}]`.
         #[qinvokable]
         fn coins(&self) -> QString;
@@ -42,6 +46,10 @@ impl Default for CoreRust {
 impl qobject::Core {
     fn report(&self, line: &QString) {
         println!("{line}");
+    }
+
+    fn notice_ms(&self, text: &QString) -> i32 {
+        i32::try_from(sofa_core::notice::show_ms(&String::from(text))).unwrap_or(i32::MAX)
     }
 
     fn coins(&self) -> QString {
