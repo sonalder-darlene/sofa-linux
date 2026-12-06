@@ -38,3 +38,4 @@ pub mod sqlite;
 pub mod stand_in;
 pub mod start;
 pub mod tabs;
+pub mod video;

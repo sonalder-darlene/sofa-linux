@@ -20,6 +20,7 @@ mod popup_object;
 mod reply;
 mod session_object;
 mod shell;
+mod video_object;
 
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
@@ -34,6 +35,7 @@ use sofa_core::hiding::HideTag;
 use sofa_core::popups::PressTag;
 use sofa_core::requests;
 use sofa_core::settings::{KeyFile, SETTINGS};
+use sofa_core::video::PageKey;
 
 use options::{Mode, Options};
 
@@ -219,9 +221,15 @@ pub fn hide_tag() -> &'static HideTag {
     TAG.get_or_init(HideTag::random)
 }
 
+/// The secrets of the video script for this run (Sofa's controls over a page's video, `VideoControl`).
+pub fn video_key() -> &'static PageKey {
+    static KEY: OnceLock<PageKey> = OnceLock::new();
+    KEY.get_or_init(PageKey::random)
+}
+
 /// The script every frame runs, for the ad blocker as it stands now: the press script (where trap links are taken
-/// off pages) and, while the lists in use hide anything on pages, the script that asks what to hide. Until the
-/// first lists are in nobody knows whether they will, so the first pages ask as well.
+/// off pages) and, while the lists in use hide anything on pages, the script that asks what to hide (until the
+/// first lists are in nobody knows whether they will, so the first pages ask as well); then the video script.
 pub fn page_script() -> String {
     let ads = ad_blocker();
     let mut script = press_tag().script(ads.is_enabled(), &ads.sites_off());
@@ -229,6 +237,8 @@ pub fn page_script() -> String {
         script.push('\n');
         script.push_str(&hide_tag().script());
     }
+    script.push('\n');
+    script.push_str(&video_key().script());
     script
 }
 

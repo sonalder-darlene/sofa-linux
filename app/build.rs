@@ -48,6 +48,8 @@ fn main() {
         "qml/SiteIcon.qml",
         "qml/StartPage.qml",
         "qml/TextDialog.qml",
+        "qml/VideoBar.qml",
+        "qml/VideoLayer.qml",
         "qml/WindowCatcher.qml",
         "qml/words.js",
     ];
@@ -67,6 +69,7 @@ fn main() {
             "src/fetch.rs",
             "src/filters_object.rs",
             "src/bookmark_fetch_object.rs",
+            "src/video_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")

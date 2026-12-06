@@ -95,12 +95,20 @@ T.ApplicationWindow {
         id: privateOrder
     }
 
-    // The remote's keys go to the pointer while a page is in front with nothing over it.
+    // The remote's keys go to the pointer while a page is in front with nothing over it, and to Sofa's video
+    // controls while that page is in full screen.
     Binding {
         target: root.host
         property: "remoteKeys"
-        value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.pointerOn
-               && root.currentView !== null && !root.currentView.isFullScreen
+        value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
+               && (root.currentView.isFullScreen || root.pointerOn)
+    }
+
+    // The media keys are Sofa's while a page is in front: its video controls answer them.
+    Binding {
+        target: root.host
+        property: "mediaKeys"
+        value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
     }
 
     // No second pointer on screen: the system's hides while the remote drives Sofa's over a page, until a real
@@ -153,6 +161,10 @@ T.ApplicationWindow {
             root.openInCurrent(url);
         }
         function onRemoteKey(key, pressed) {
+            // A page in full screen: the keys are its video controls' (Home and Menu stay Sofa's).
+            if (key !== Qt.Key_Menu && key !== Qt.Key_HomePage && videoLayer.key(key, pressed)) {
+                return;
+            }
             if (key === Qt.Key_Back || key === Qt.Key_Escape) {
                 if (pressed) root.pageBack();
             } else if (key === Qt.Key_Menu) {
@@ -165,9 +177,16 @@ T.ApplicationWindow {
                 pointer.key(key, pressed);
             }
         }
+        // A media key of the remote or a keyboard, for the video of the page in front.
+        function onMediaKey(key, pressed, repeat) {
+            if (!repeat && root.currentView) {
+                root.currentView.video.mediaKey(key, pressed);
+            }
+        }
         // A mouse, touchpad or a pad's stick: Sofa's pointer steps aside until the next arrow.
         function onRealPointer(x, y) {
             pointer.realUsed(x, y);
+            videoLayer.realPointerUsed();
         }
     }
 
@@ -817,10 +836,15 @@ T.ApplicationWindow {
         }
     }
 
+    // Over a page in full screen a notice shows at the top, where it is seen over a video.
     function notify(text) {
         // Long enough to read from the sofa: longer for more words.
         toast.timeout = Core.noticeMs(text);
-        toast.show(text, "");
+        if (videoLayer.active) {
+            videoLayer.notice(text);
+        } else {
+            toast.show(text, "");
+        }
     }
 
     function quit() {
@@ -957,12 +981,21 @@ T.ApplicationWindow {
             z: 10
             target: root.currentView
             host: root.host
-            visible: root.pointerOn
+            visible: root.pointerOn || videoLayer.pointerMode
             onHold: (x, y) => {
                 if (root.currentView) {
                     root.host.mouse(root.currentView, 3, x, y);
                 }
             }
+        }
+
+        // Sofa's controls over a page in full screen.
+        VideoLayer {
+            id: videoLayer
+            anchors.fill: parent
+            z: 11
+            main: root
+            covered: root.dialogOpen || root.menuShown
         }
 
         BrowseMenu {

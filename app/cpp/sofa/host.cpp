@@ -53,6 +53,22 @@ bool isRemoteKey(int key)
     }
 }
 
+bool isMediaKey(int key)
+{
+    switch (key) {
+    case Qt::Key_MediaPlay:
+    case Qt::Key_MediaPause:
+    case Qt::Key_MediaTogglePlayPause:
+    case Qt::Key_MediaStop:
+    case Qt::Key_AudioForward:
+    case Qt::Key_AudioRewind:
+    case Qt::Key_Subtitle:
+        return true;
+    default:
+        return false;
+    }
+}
+
 QString objectPath(const QString &appId)
 {
     QString path = QLatin1Char('/') + appId;
@@ -136,6 +152,15 @@ void Host::setHideCursor(bool on)
         QGuiApplication::restoreOverrideCursor();
     }
     Q_EMIT hideCursorChanged();
+}
+
+void Host::setMediaKeys(bool on)
+{
+    if (on == m_mediaKeys) {
+        return;
+    }
+    m_mediaKeys = on;
+    Q_EMIT mediaKeysChanged();
 }
 
 QObject *Host::newPrivateProfile()
@@ -410,7 +435,23 @@ bool Host::eventFilter(QObject *watched, QEvent *event)
     if (watched->isWindowType() && isPress(event)) {
         Q_EMIT pressed();
     }
-    if (!remote || (type != QEvent::KeyPress && type != QEvent::KeyRelease && type != QEvent::ShortcutOverride)) {
+    const bool keyEvent = type == QEvent::KeyPress || type == QEvent::KeyRelease || type == QEvent::ShortcutOverride;
+    // The media keys, with no modifier held: taken at the window (each press once), and kept from the page and from
+    // window shortcuts.
+    if (m_mediaKeys && keyEvent) {
+        auto *key = static_cast<QKeyEvent *>(event);
+        if (isMediaKey(key->key()) && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+            if (type == QEvent::ShortcutOverride) {
+                event->accept();
+                return true;
+            }
+            if (watched->isWindowType()) {
+                Q_EMIT mediaKey(key->key(), type == QEvent::KeyPress, key->isAutoRepeat());
+                return true;
+            }
+        }
+    }
+    if (!remote || !keyEvent) {
         return QObject::eventFilter(watched, event);
     }
     // A key press passes through here once per object it is sent to (the window, then the item in focus); only the

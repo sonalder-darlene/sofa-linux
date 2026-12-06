@@ -226,17 +226,63 @@ WebEngineView {
         }
     }
 
-    // The profile's press script (Host) says here what each press landed on.
+    // The profile's page scripts (Host) say here what each press landed on, and what the page's videos do.
     // So does its hiding script, asking what the filter lists hide in its document; the answer goes to every frame
     // and the one that asked takes it.
     onJavaScriptConsoleMessage: (level, message, lineNumber, sourceId) => {
-        if (guard.report(message)) {
+        if (guard.report(message) || video.report(message)) {
             return;
         }
         const answer = FilterLists.hidingAnswer(message, url.toString());
         if (answer !== "") {
             runInFrames(answer);
         }
+    }
+
+    // Sofa's video controls for this tab: what the page's video script reports, and the rules of the keys while the
+    // page is in full screen.
+    property VideoControl video: VideoControl {
+        onCommand: (cmd, value, hasValue) => view.videoCommand(cmd, hasValue ? value : NaN, "")
+        onExitWanted: view.main.leaveFullScreen(view)
+    }
+
+    // Gives the page's video script the command `cmd` ("toggle", "seekBy", "watch" …) with its number (NaN: none),
+    // for the frame named `frameName` when one is meant. It starts at the top frame; each frame answers whether its
+    // video took the command or the frames inside it should be asked.
+    function videoCommand(cmd, value, frameName) {
+        const ask = (frame, under) => {
+            const script = video.call(cmd, value, frameName, under);
+            if (script === "") {
+                return;
+            }
+            frame.runJavaScript(script, WebEngineScript.ApplicationWorld, answer => {
+                const next = typeof answer === "string" ? answer : "";
+                if (video.taken(next)) {
+                    return;
+                }
+                for (const child of frame.children) {
+                    ask(child, next);
+                }
+            });
+        };
+        ask(mainFrame, "");
+    }
+
+    // In full screen Sofa's controls drive the page's video; a moment later, so the page has settled in.
+    onIsFullScreenChanged: {
+        if (isFullScreen) {
+            video.enter();
+            watchTimer.restart();
+        } else {
+            watchTimer.stop();
+            video.exit();
+        }
+    }
+
+    Timer {
+        id: watchTimer
+        interval: 300
+        onTriggered: view.videoCommand("watch", NaN, "")
     }
 
     onNavigationRequested: request => {
@@ -294,6 +340,7 @@ WebEngineView {
             Dns.pageStarted();
             FilterLists.takeBlocked(url.toString());
             blocked = 0;
+            video.pageStarted();
         }
         // A name that could not be looked up: perhaps the chosen DNS services are gone. If they are, this
         // computer's DNS takes over (unless Settings says never) and the page is asked for once more.
@@ -395,6 +442,7 @@ WebEngineView {
     // The engine's page process ended (out of memory, a crash): the tab reloads now if in sight, or else
     // when shown again.
     onRenderProcessTerminated: (status, code) => {
+        video.pageStarted();
         if (status === WebEngineView.NormalTerminationStatus) {
             return;
         }

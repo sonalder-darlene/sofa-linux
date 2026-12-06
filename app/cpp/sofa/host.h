@@ -34,6 +34,10 @@ class Host final : public QObject
     Q_PROPERTY(bool windowShown READ windowShown NOTIFY windowShownChanged)
     // While true, the system's pointer is hidden over Sofa's windows (Sofa's own pointer is the one in use).
     Q_PROPERTY(bool hideCursor READ hideCursor WRITE setHideCursor NOTIFY hideCursorChanged)
+    // While true (a page is in front), the media keys of a remote or a keyboard (play, pause, stop, forward, rewind,
+    // subtitles) go to mediaKey() instead of the item in focus, so Sofa's video controls answer
+    // them whatever has the focus.
+    Q_PROPERTY(bool mediaKeys READ mediaKeys WRITE setMediaKeys NOTIFY mediaKeysChanged)
 
 public:
     // `pageScript` runs at the start of every frame of every page, in a world the page's own scripts can't reach
@@ -47,6 +51,8 @@ public:
     bool windowShown() const { return m_windowShown; }
     bool hideCursor() const { return m_hideCursor; }
     void setHideCursor(bool on);
+    bool mediaKeys() const { return m_mediaKeys; }
+    void setMediaKeys(bool on);
 
     // A new profile for one private browsing session: kept in memory only, set up like the default one. Null when
     // the engine would keep it on disk after all: then there is no private browsing. endPrivateProfile() lets go of
@@ -95,6 +101,10 @@ Q_SIGNALS:
     void pressed();
     void windowShownChanged();
     void hideCursorChanged();
+    void mediaKeysChanged();
+    // A media key while mediaKeys is on; `key` is the Qt::Key, `pressed` false on release, `repeat` true for the
+    // presses a held key sends by itself.
+    void mediaKey(int key, bool pressed, bool repeat);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -116,6 +126,7 @@ private:
     bool m_typing = false;
     bool m_windowShown = true;
     bool m_hideCursor = false;
+    bool m_mediaKeys = false;
     Qt::MouseButtons m_buttons = Qt::NoButton;
     // Sofa's own events carry the time they were made, in milliseconds since Sofa started: the engine counts a
     // second press as a double click when it comes within the system's interval of the one before, and an event
