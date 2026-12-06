@@ -45,6 +45,7 @@ fn main() {
             "src/session_object.rs",
             "src/popup_object.rs",
             "src/dns_object.rs",
+            "src/other_apps_object.rs",
             "src/page_rules_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")

@@ -5,6 +5,7 @@ mod dns_object;
 mod install;
 mod library_object;
 mod options;
+mod other_apps_object;
 mod page_rules_object;
 mod paths;
 mod popup_object;

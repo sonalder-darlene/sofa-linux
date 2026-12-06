@@ -20,6 +20,7 @@ WebEngineView {
     audioMuted: true
     settings.webRTCPublicInterfacesOnly: true
     settings.localContentCanAccessFileUrls: false
+    settings.unknownUrlSchemePolicy: WebEngineSettings.DisallowUnknownUrlSchemes
     settings.javascriptEnabled: Switches.javascript
     Component.onDestruction: main.catchers = main.catchers.filter(c => c !== catcher)
     onNavigationRequested: request => {

@@ -72,6 +72,10 @@ WebEngineView {
     // file can't read other files.
     settings.webRTCPublicInterfacesOnly: true
     settings.localContentCanAccessFileUrls: false
+    // Addresses only another program could open: the engine asks onNavigationRequested about each (it would drop
+    // them unasked otherwise, and the page's own web address for such a link would be lost), and every one is
+    // refused there. Nothing is ever handed to another program.
+    settings.unknownUrlSchemePolicy: WebEngineSettings.AllowAllUnknownUrlSchemes
     // Settings' page switches: whether pages run scripts, and whether video and sound start without a press.
     settings.javascriptEnabled: Switches.javascript
     settings.playbackRequiresUserGesture: !Switches.autoplay
@@ -201,6 +205,19 @@ WebEngineView {
     onJavaScriptConsoleMessage: (level, message, lineNumber, sourceId) => guard.report(message)
 
     onNavigationRequested: request => {
+        // Pages never start other apps: an address only another program could open (mailto:, tel:, an app's own
+        // kind) is refused here, in the page or in a frame, pressed or not. An app link that names a web page to
+        // use instead goes there.
+        const instead = OtherApps.instead(request.url.toString());
+        if (instead !== "") {
+            request.reject();
+            if (instead !== "-" && request.isMainFrame) {
+                Qt.callLater(() => { view.url = instead; });
+            } else if (visible && request.isMainFrame) {
+                main.notify(qsTr("Sofa doesn't open other apps from web pages"));
+            }
+            return;
+        }
         if (!request.isMainFrame) {
             return;
         }
