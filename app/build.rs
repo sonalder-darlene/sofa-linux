@@ -122,7 +122,12 @@ fn main() {
         // For Custom DNS's own questions and the PIN's hash (QPasswordDigestor).
         .qt_module("Network")
         .build();
-    // The settings backup's password protection (PBKDF2 and AES-GCM), from the system's crypto library.
+    // The settings backup's password protection (PBKDF2 and AES-GCM), from the system's crypto library: from the
+    // folder CMake found it in (SOFA_LIBCRYPTO_DIR), else from the linker's own search path.
+    println!("cargo::rerun-if-env-changed=SOFA_LIBCRYPTO_DIR");
+    if let Some(dir) = env::var_os("SOFA_LIBCRYPTO_DIR").filter(|d| !d.is_empty()) {
+        println!("cargo::rustc-link-search=native={}", Path::new(&dir).display());
+    }
     println!("cargo::rustc-link-lib=crypto");
 }
 

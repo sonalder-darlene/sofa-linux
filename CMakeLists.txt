@@ -118,6 +118,7 @@ file(RELATIVE_PATH _sofa_private_qml_from_bin "${CMAKE_INSTALL_FULL_BINDIR}" "${
 set(_cargo_env
     "QMAKE=${_qmake}"
     "SOFA_LRELEASE=$<TARGET_FILE:Qt6::lrelease>"
+    "SOFA_LIBCRYPTO_DIR=$<TARGET_FILE_DIR:OpenSSL::Crypto>"
     "SOFA_APP_ID=${SOFA_APP_ID}"
     "SOFA_PRIVATE_QML_DIR=${_sofa_private_qml_from_bin}"
     "CARGO_TARGET_DIR=${_cargo_target_dir}")
