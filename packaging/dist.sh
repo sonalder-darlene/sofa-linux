@@ -34,9 +34,9 @@ BIGSCREEN_UI_COMMIT=2ab509c16a38ab87a066a35aeb3e7aa4c4cafe5a
 ref=HEAD out="$ROOT/build/dist" version=""
 while (($#)); do
     case "$1" in
-        --ref) ref=$2; shift 2 ;;
-        --out) out=$2; shift 2 ;;
-        --version) version=$2; shift 2 ;;
+        --ref) ref=${2:?--ref needs a commit}; shift 2 ;;
+        --out) out=${2:?--out needs a folder}; shift 2 ;;
+        --version) version=${2:?--version needs a version}; shift 2 ;;
         -h|--help) sed -n '3,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "dist.sh: unknown option '$1'" >&2; exit 2 ;;
     esac
