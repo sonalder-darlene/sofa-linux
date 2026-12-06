@@ -292,6 +292,18 @@ BigscreenUI.ScrollablePage {
             }
         }
         BigscreenUI.SwitchDelegate {
+            id: backKeyRow
+            Layout.fillWidth: true
+            icon.name: "go-previous"
+            text: qsTr("Back key returns to the previous page")
+            description: qsTr("When off, Back opens the menu, which has its own Back button")
+            checked: screen.setting("back_goes_back", screen.revision) === "true"
+            onToggled: {
+                Session.setValue("back_goes_back", checked ? "true" : "false");
+                screen.revision++;
+            }
+        }
+        BigscreenUI.SwitchDelegate {
             id: adBlockRow
             Layout.fillWidth: true
             icon.name: screen.adBlock ? "security-high" : "security-low"

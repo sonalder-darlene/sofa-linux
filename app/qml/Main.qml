@@ -499,7 +499,7 @@ T.ApplicationWindow {
     }
 
     // Back on a page: leave a text field (the on-screen keyboard goes with it), then full screen, then scroll mode,
-    // else Sofa's menu. Bigscreen's own browser goes the same way.
+    // then the page before this one when Settings say Back returns to it, else Sofa's menu.
     function pageBack() {
         const editing = currentView && (host.typing || host.editing());
         if (!editing) {
@@ -518,6 +518,8 @@ T.ApplicationWindow {
             currentView.fullScreenCancelled();
         } else if (pointer.scrollMode) {
             pointer.setScrollMode(false);
+        } else if (currentView && currentView.canGoBack && Session.value("back_goes_back") === "true") {
+            currentView.goBack();
         } else {
             openMenu();
         }

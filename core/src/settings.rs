@@ -48,6 +48,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     // How large pages are shown, in percent (crate::page_look), and whether sites without a dark theme are darkened.
     ("text_zoom", "100"),
     ("dark_pages", "false"),
+    // Whether Back on a page goes to the page before it, when there is one, instead of opening the menu.
+    ("back_goes_back", "false"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -180,7 +182,7 @@ fn check(key: &str, value: &str) -> Option<String> {
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
         "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay"
-        | "most_visited" | "dark_pages" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        | "most_visited" | "dark_pages" | "back_goes_back" => matches!(v, "true" | "false").then(|| v.to_owned()),
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
@@ -360,6 +362,10 @@ mod tests {
         assert!(s.set("dark_pages", "true")?);
         assert!(!s.set("dark_pages", "1")?);
         assert_eq!(s.get("dark_pages"), "true");
+        assert_eq!(s.get("back_goes_back"), "false");
+        assert!(s.set("back_goes_back", "true")?);
+        assert!(!s.set("back_goes_back", "yes")?);
+        assert_eq!(s.get("back_goes_back"), "true");
         Ok(())
     }
 
