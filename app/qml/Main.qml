@@ -469,15 +469,17 @@ T.ApplicationWindow {
 
     // --- Clearing browsing data ------------------------------------------------------------------------------------
 
-    // Clear browsing data now (Settings): history goes, and browsing moves to a new, empty web profile, so cookies,
-    // site storage, the cache and saved site icons are gone at once. The tabs stay; their pages load again in the
-    // new profile when they are next shown. Private browsing keeps its own profile, which ends with it.
+    // Clear browsing data now (Settings): history and the places where videos were stopped go, and browsing moves to
+    // a new, empty web profile, so cookies, site storage, the cache and saved site icons are gone at once. The tabs
+    // stay; their pages load again in the new profile when they are next shown. Private browsing keeps its own
+    // profile, which ends with it.
     function clearBrowsingData() {
         const fresh = host.newSavedProfile(Session.nextProfile());
         if (!fresh) {
             return;
         }
         Library.clearHistory();
+        Resume.clear();
         for (const id of normalOrder.order()) {
             const tab = tabs[id];
             if (tab && tab.view) {

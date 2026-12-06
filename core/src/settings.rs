@@ -56,7 +56,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("dark_pages", "false"),
     // Whether Back on a page goes to the page before it, when there is one, instead of opening the menu.
     ("back_goes_back", "false"),
-    // Whether cookies, site storage, cache, history and the open tabs go each time Sofa closes (crate::clearing).
+    // Whether cookies, site storage, cache, history, the places in videos and the open tabs go each time Sofa closes
+    // (crate::clearing).
     ("clear_on_exit", "false"),
     // The player "Play in…" sends videos to: a desktop entry of crate::players::KNOWN, "ask" (every time), or
     // empty until one was chosen.

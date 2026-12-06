@@ -7,9 +7,11 @@ use std::path::PathBuf;
 
 use sofa_core::clearing;
 use sofa_core::library::Library;
+use sofa_core::resume::ResumePoints;
 use sofa_core::settings::{KeyFile, SESSION, SETTINGS};
 
 use crate::paths;
+use crate::resume_object::RESUME_FILE;
 
 /// The engine's folder for its profiles, inside Sofa's data and cache folders.
 const ENGINE_DIR: &str = "QtWebEngine";
@@ -57,12 +59,19 @@ pub fn at_exit(base: &str) {
     }
 }
 
-/// Forgets what Sofa itself keeps about browsing: the tab list, the page left off, and history.
+/// Forgets what Sofa itself keeps about browsing: the tab list, the page left off, where videos were stopped, and
+/// history.
 fn forget(session: &mut KeyFile) {
     for key in ["tabs", "last_page"] {
         if let Err(error) = session.set(key, "") {
             eprintln!("sofa-tv-browser: the session could not be cleared: {error}");
         }
+    }
+    let resume_points = paths::state_dir().map(|d| d.join(RESUME_FILE)).filter(|path| path.exists());
+    if let Some(path) = resume_points
+        && let Err(error) = ResumePoints::load(Some(path)).clear()
+    {
+        eprintln!("sofa-tv-browser: the places in videos could not be cleared: {error}");
     }
     let Some(database) = paths::data_dir().map(|d| d.join("library.db")).filter(|path| path.exists()) else { return };
     if let Err(error) = Library::open(&database).and_then(|library| library.clear_history()) {

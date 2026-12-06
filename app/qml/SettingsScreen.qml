@@ -159,7 +159,7 @@ BigscreenUI.ScrollablePage {
 
     function askClearNow() {
         choice.ask(qsTr("Clear browsing data now"),
-                   qsTr("Delete cookies, site storage, cache, history and saved site icons? Bookmarks and Quick access are kept. Open pages load again."),
+                   qsTr("Delete cookies, site storage, cache, history, saved site icons and where you stopped videos? Bookmarks and Quick access are kept. Open pages load again."),
                    [{ text: qsTr("Clear"), value: true }, { text: qsTr("Cancel"), value: false }],
                    clear => {
             if (clear) {
@@ -491,7 +491,7 @@ BigscreenUI.ScrollablePage {
             Layout.fillWidth: true
             icon.name: "edit-clear-history"
             text: qsTr("Clear browsing data on exit")
-            description: qsTr("Cookies, site storage, cache, history and the open tabs")
+            description: qsTr("Cookies, site storage, cache, history, where you stopped videos and the open tabs")
             checked: screen.clearOnExit
             onToggled: {
                 Session.setValue("clear_on_exit", checked ? "true" : "false");

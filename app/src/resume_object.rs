@@ -38,7 +38,7 @@ use cxx_qt_lib::QString;
 use sofa_core::resume::ResumePoints;
 
 /// The file in the state folder.
-const RESUME_FILE: &str = "resume-points";
+pub const RESUME_FILE: &str = "resume-points";
 /// How often a playing video's place is written.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 
