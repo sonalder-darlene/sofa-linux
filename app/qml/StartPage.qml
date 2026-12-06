@@ -17,12 +17,16 @@ BigscreenUI.Page {
     id: page
 
     property bool privateMode: false
+    // Asks for the parental PIN before `action` runs (the window's withPin).
+    property var guard: (title, stay, action) => action()
 
     signal openUrl(string url)
     signal search()
     signal openBookmarks(int folder)
     signal openHistory()
     signal togglePrivate()
+    // Something to say in passing (a toast).
+    signal say(string words)
     signal openSettings()
     signal exitRequested()
     signal tileHeld(var tile)
@@ -83,6 +87,8 @@ BigscreenUI.Page {
         bookmarks: { icon: "bookmarks", name: qsTr("Bookmarks"), label: qsTr("Bookmarks") },
         history: { icon: "view-history", name: qsTr("History"), label: qsTr("History") },
         private: { icon: "view-private", name: qsTr("Private browsing"), label: privateMode ? qsTr("Private: on") : qsTr("Private") },
+        adblock: { icon: adBlock ? "security-high" : "security-low", name: qsTr("Ad blocker"),
+                   label: adBlock ? qsTr("Ad blocking on") : qsTr("Ad blocking off") },
         settings: { icon: "settings-configure", name: qsTr("Settings"), label: qsTr("Settings") },
         exit: { icon: "window-close-symbolic", name: qsTr("Exit Sofa"), label: qsTr("Exit") }
     })
@@ -92,6 +98,7 @@ BigscreenUI.Page {
         case "bookmarks": openBookmarks(0); break;
         case "history": openHistory(); break;
         case "private": togglePrivate(); break;
+        case "adblock": toggleAdBlock(); break;
         case "settings": openSettings(); break;
         case "exit": exitRequested(); break;
         }
@@ -117,9 +124,29 @@ BigscreenUI.Page {
         }
     }
 
+    // Whether ads and trackers are blocked (the Settings switch); read again with each refresh.
+    property bool adBlock: true
+
+    // The "Ad blocker" button: the same switch as Settings → Block ads and trackers. Turning it off asks for the
+    // parental PIN when one is set.
+    function toggleAdBlock() {
+        if (adBlock) {
+            guard(qsTr("Turn ad blocking off"), false, () => setAdBlock(false));
+        } else {
+            setAdBlock(true);
+        }
+    }
+
+    function setAdBlock(on) {
+        Session.setValue("adblock", on ? "true" : "false");
+        adBlock = Session.value("adblock") === "true";
+        say(adBlock ? qsTr("Ad and tracker blocking is on") : qsTr("Ad and tracker blocking is off"));
+    }
+
     function refresh() {
         arrange();
         backdrop.revision++;
+        adBlock = Session.value("adblock") === "true";
         const t = JSON.parse(Library.tiles());
         tiles = !quickRow.shownByUser ? [] : t.map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url, holdable: true }))
                  .concat([{ kind: "add", id: -1, title: qsTr("Add site"), icon: "list-add" }]);
@@ -355,6 +382,7 @@ BigscreenUI.Page {
                             icon.name: page.buttonKinds[modelData].icon
                             label: page.buttonKinds[modelData].label
                             checked: modelData === "private" && page.privateMode
+                                     || modelData === "adblock" && page.adBlock
                             onClicked: page.pressButton(modelData)
                         }
                     }

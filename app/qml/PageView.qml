@@ -23,6 +23,27 @@ WebEngineView {
     // Whether the load under way counts as a visit; a reload doesn't.
     property bool countsAsVisit: true
     readonly property var tab: (main.revision, main.tabs[tabId] || null)
+    // What ad blocking stopped since the page in this tab started: requests, pop-ups and redirects.
+    property int blocked: 0
+    // A page is loading; until its address shows, the page before may still be the one in the tab.
+    property bool freshPage: false
+
+    // Adds the requests blocked on this page's site since the last look, and gives the page's count.
+    function countBlocked() {
+        blocked += FilterLists.takeBlocked(url.toString());
+        return blocked;
+    }
+
+    // Requests are counted by site and a page starts at zero. What the page before had blocked while the new one
+    // was on its way is dropped when the new one takes its place; an address a page changes by itself keeps its
+    // count.
+    function pageTookOver() {
+        if (freshPage) {
+            freshPage = false;
+            FilterLists.takeBlocked(url.toString());
+            blocked = 0;
+        }
+    }
 
     // Running again; an unloaded page loads anew, which isn't a visit.
     function wake() {
@@ -146,6 +167,7 @@ WebEngineView {
     }
 
     onUrlChanged: {
+        pageTookOver();
         const t = main.tabs[tabId];
         if (t && url.toString() !== "" && url.toString() !== t.url) {
             t.url = url.toString();
@@ -199,6 +221,7 @@ WebEngineView {
             url = target;
         } else {
             guard.blocked(target);
+            blocked++;
             main.notify(qsTr("Blocked a pop-up. To open it, use Allow once in the menu."));
         }
     }
@@ -251,6 +274,7 @@ WebEngineView {
             if (!guard.navigation(target, url.toString(), gesture, redirect)) {
                 request.reject();
                 guard.blocked(target);
+                blocked++;
                 main.notify(qsTr("Blocked a redirect. To follow it, use Allow once in the menu."));
                 return;
             }
@@ -268,6 +292,8 @@ WebEngineView {
             guard.pageStarted();
             // Now and then, a check that the DNS services chosen in Settings still answer.
             Dns.pageStarted();
+            FilterLists.takeBlocked(url.toString());
+            blocked = 0;
         }
         // A name that could not be looked up: perhaps the chosen DNS services are gone. If they are, this
         // computer's DNS takes over (unless Settings says never) and the page is asked for once more.
@@ -276,6 +302,7 @@ WebEngineView {
         if (nameFailed) {
             Dns.lookupFailed();
         }
+        freshPage = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
         inLoad = loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus;
         // A load the engine starts without asking (an unloaded page coming back) still meets Sofa's mark.
         if (loadingInfo.status === WebEngineLoadingInfo.LoadStartedStatus && quietLoad) {

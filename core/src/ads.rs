@@ -29,6 +29,7 @@ use adblock::Engine;
 use adblock::lists::FilterSet;
 
 use crate::ad_allowlist::AdAllowlist;
+use crate::blocked::BlockedCounts;
 use crate::filter_lists::{ListFormat, ListText};
 use crate::requests::{Request, ResourceKind};
 
@@ -210,6 +211,8 @@ pub struct AdBlocker {
     waits: AtomicBool,
     // Wakes the requests waiting for the lists.
     compiled: (Mutex<()>, Condvar),
+    // What was blocked, by site, for the count Sofa's menu shows.
+    blocked: BlockedCounts,
 }
 
 impl fmt::Debug for AdBlocker {
@@ -231,6 +234,7 @@ impl AdBlocker {
             allowlist: RwLock::default(),
             waits: AtomicBool::new(false),
             compiled: (Mutex::new(()), Condvar::new()),
+            blocked: BlockedCounts::default(),
         }
     }
 
@@ -398,7 +402,18 @@ impl AdBlocker {
             .as_ref()
             .is_some_and(|lists| lists.blocks(request.url, request.first_party, request.kind.as_filter_type()));
         // The site switch is read only for what the lists would block: a few requests per page, not every one.
-        listed && !self.allows_site(request.first_party)
+        let blocked = listed && !self.allows_site(request.first_party);
+        if blocked {
+            self.blocked.note(request.first_party);
+        }
+        blocked
+    }
+
+    /// How many requests were blocked on the site of the page at `page` since this was last asked for it
+    /// ([`BlockedCounts::take`]).
+    #[must_use]
+    pub fn take_blocked(&self, page: &str) -> u32 {
+        self.blocked.take(page)
     }
 
     /// Whether the lists in use hide anything on pages, and blocking is on: only then is it worth a page's while to
@@ -531,6 +546,22 @@ mod tests {
         assert_eq!(ads.allowed_sites(), ["news.example"]);
         ads.allow_site("https://news.example/", false, false)?;
         assert!(ads.blocks(&on("https://news.example/")));
+        Ok(())
+    }
+
+    #[test]
+    fn what_is_blocked_is_counted_for_the_site_it_was_asked_for() -> io::Result<()> {
+        let ads = loaded(&["ads.example\n"]);
+        let on = |page| Request { url: "https://ads.example/a.js", first_party: page, kind: ResourceKind::Script };
+        assert!(ads.blocks(&on("https://news.example/")));
+        assert!(ads.blocks(&on("https://news.example/")));
+        assert!(!ads.blocks(&request("https://news.example/own.js", ResourceKind::Script)));
+        assert_eq!(ads.take_blocked("https://news.example/story"), 2);
+        assert_eq!(ads.take_blocked("https://news.example/story"), 0);
+        // What passes on a site switched off isn't counted.
+        ads.allow_site("https://news.example/", true, false)?;
+        assert!(!ads.blocks(&on("https://news.example/")));
+        assert_eq!(ads.take_blocked("https://news.example/"), 0);
         Ok(())
     }
 

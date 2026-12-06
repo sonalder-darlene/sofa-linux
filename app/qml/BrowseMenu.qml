@@ -27,6 +27,8 @@ FocusScope {
     // The page in sight is a web page, and ad blocking is on for its site.
     property bool webPage: false
     property bool adBlockOn: true
+    // What ad blocking stopped on the page in sight since it started.
+    property int blocked: 0
     // A pop-up or redirect was just blocked: "Allow once" shows.
     property bool allowPending: false
     property real zoom: 1
@@ -330,7 +332,9 @@ FocusScope {
                     slotLabel: qsTr("Ad block")
                     slotIcon: "security-high"
                     icon.name: menu.adBlockOn ? "security-high" : "security-low"
-                    text: menu.adBlockOn ? qsTr("Ad blocking: on for this site") : qsTr("Ad blocking: off for this site")
+                    text: !menu.adBlockOn ? qsTr("Ad blocking: off for this site")
+                          : menu.blocked > 0 ? qsTr("Ad blocking: on for this site · %1 blocked").arg(menu.blocked)
+                          : qsTr("Ad blocking: on for this site")
                     checked: menu.adBlockOn
                     available: menu.webPage
                 }

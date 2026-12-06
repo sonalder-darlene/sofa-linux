@@ -25,7 +25,9 @@ in a new code base made for Linux.
   lists itself ([StevenBlack's hosts](https://github.com/StevenBlack/hosts) and
   [HaGeZi's pop-up ad domains](https://github.com/hagezi/dns-blocklists)), so blocking needs no download, and checks
   each request with [Brave's ad-block engine](https://github.com/brave/adblock-rust). A site that doesn't work
-  with it can be let through from Sofa's menu (Ad block); in private browsing that lasts until you leave it.
+  with it can be let through from Sofa's menu (Ad block); in private browsing that lasts until you leave it. The
+  same button says how many requests, pop-ups and redirects were stopped on the page, and a button on the start
+  page switches ad blocking as a whole.
 - **Stronger ad blocking** (Settings, off until you switch it on): adds EasyList and EasyPrivacy, which Sofa
   downloads from easylist.to, for the ads and trackers a list of domains can't name: rules about addresses and kinds
   of request, with their exceptions, and rules that hide the empty boxes and labels ads leave on a page. Settings →

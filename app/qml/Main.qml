@@ -536,6 +536,7 @@ T.ApplicationWindow {
         menu.bookmarked = Library.isBookmarked(currentUrl);
         menu.webPage = Session.isWebUrl(currentUrl);
         menu.adBlockOn = Session.value("adblock") === "true" && !Session.adBlockOffHere(currentUrl);
+        menu.blocked = currentView !== null ? currentView.countBlocked() : 0;
         // Shown only after a block, and then the menu opens on it.
         menu.allowPending = currentView !== null && currentView.guard.pending() !== "";
         if (menu.allowPending) {
@@ -1193,6 +1194,7 @@ T.ApplicationWindow {
         visible: root.screen === "start"
         focus: visible
         privateMode: root.privateMode
+        guard: root.withPin
         onBackPressed: root.backOnStart()
         onTyped: text => {
             root.openScreen("search");
@@ -1212,6 +1214,7 @@ T.ApplicationWindow {
             historyScreen.start();
         }
         onTogglePrivate: root.togglePrivate()
+        onSay: words => root.notify(words)
         onOpenSettings: root.openSettings()
         onExitRequested: root.quit()
         onTileHeld: tile => tileMenu.ask(tile.title, tile.url, [

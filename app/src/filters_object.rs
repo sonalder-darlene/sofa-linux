@@ -63,6 +63,12 @@ pub mod qobject {
         #[cxx_name = "hidingAnswer"]
         fn hiding_answer(&self, message: &QString, page: &QString) -> QString;
 
+        /// How many requests ad blocking stopped on the site of the page at `page` since this was last asked for
+        /// it. A tab adds them up for the page it shows.
+        #[qinvokable]
+        #[cxx_name = "takeBlocked"]
+        fn take_blocked(&self, page: &QString) -> i32;
+
         /// The lists or what is known about them changed: `state` reads differently.
         #[qsignal]
         fn changed(self: Pin<&mut Self>);
@@ -258,6 +264,10 @@ impl qobject::FilterLists {
             .read(&String::from(message))
             .and_then(|question| hiding::answer(crate::ad_blocker(), &String::from(page), &question));
         answer.map_or_else(QString::default, |script| QString::from(script.as_str()))
+    }
+
+    fn take_blocked(&self, page: &QString) -> i32 {
+        i32::try_from(crate::ad_blocker().take_blocked(&String::from(page))).unwrap_or(i32::MAX)
     }
 
     fn check_due(self: Pin<&mut Self>, on: bool) {
