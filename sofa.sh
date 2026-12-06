@@ -233,7 +233,9 @@ cmd_run() {
         # shellcheck disable=SC2064 # the folder's name is fixed now, not read again when the trap runs
         trap "rm -rf -- '${tmp:?}'" EXIT
         say "Running with a throwaway profile in $tmp"
-        XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" "$(built_binary)" "$@"
+        # All four of Sofa's folders: the state folder holds the open tabs, which must not be the real ones.
+        XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" \
+            "$(built_binary)" "$@"
     else
         "$(built_binary)" "$@"
     fi
