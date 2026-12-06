@@ -20,6 +20,7 @@ fn main() {
         "qml/MenuButtonsPage.qml",
         "qml/SettingsPages.qml",
         "qml/SettingsRow.qml",
+        "qml/StartLayoutPage.qml",
         "qml/Check.qml",
         "qml/DnsScreen.qml",
         "qml/BookmarksScreen.qml",

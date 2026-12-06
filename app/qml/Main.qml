@@ -1179,6 +1179,7 @@ T.ApplicationWindow {
         visible: root.screen === "settingsPage"
         focus: visible
         menuButtons: menu.slots()
+        startThings: startPage.slots()
         onBack: root.screenBack()
         onNotify: text => root.notify(text)
     }

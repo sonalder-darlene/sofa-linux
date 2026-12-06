@@ -3,7 +3,8 @@
 // The start page, on KDE's TV rails: a top bar (the search button and the main buttons) over rows of cards: Quick
 // access (the user's own tiles), Most visited (from History, not in private browsing) and Bookmarks (the top level's
 // folders, then its newest bookmarks, and "All bookmarks" when they don't all fit). Everything comes from this
-// computer. Up and Down between rows keep the focus near the same place across.
+// computer. Up and Down between rows keep the focus near the same place across. The rows and the buttons come in the
+// order chosen in Settings → Start page, without the ones hidden there; Bookmarks takes up to four lines.
 
 import QtQuick
 import QtQuick.Layouts
@@ -31,8 +32,12 @@ BigscreenUI.Page {
     // A keyboard typed `text` here: a search or address starts with it.
     signal typed(string text)
 
-    // Bookmarks cards on the start page: one line of twelve, as on Android.
-    readonly property int bookmarkSlots: 12
+    // The page as arranged in Settings → Start page (Arrange.home), read again by refresh().
+    property var layout: ({ rows: "", buttons: "", bookmarkRows: 1, bookmarkSlots: 12, perRow: 12 })
+    // The buttons after the search button, in the user's order: their ids.
+    property var buttonOrder: []
+    // Bookmarks cards on the start page: twelve to a line.
+    readonly property int bookmarkSlots: layout.bookmarkSlots
 
     property var tiles: []
     property var mostVisited: []
@@ -65,11 +70,59 @@ BigscreenUI.Page {
         }
     }
 
+    // What Settings → Start page arranges: {rows: [{id, icon, label}], buttons: [{id, icon, label}]}.
+    function slots() {
+        return {
+            rows: railsById.filter(r => r.rail.title !== "").map(r => ({ id: r.id, icon: r.icon, label: r.rail.title })),
+            buttons: Object.keys(buttonKinds).map(id => ({ id: id, icon: buttonKinds[id].icon, label: buttonKinds[id].name }))
+        };
+    }
+
+    // The top buttons there are, by the id each is arranged under.
+    readonly property var buttonKinds: ({
+        bookmarks: { icon: "bookmarks", name: qsTr("Bookmarks"), label: qsTr("Bookmarks") },
+        history: { icon: "view-history", name: qsTr("History"), label: qsTr("History") },
+        private: { icon: "view-private", name: qsTr("Private browsing"), label: privateMode ? qsTr("Private: on") : qsTr("Private") },
+        settings: { icon: "settings-configure", name: qsTr("Settings"), label: qsTr("Settings") },
+        exit: { icon: "window-close-symbolic", name: qsTr("Exit Sofa"), label: qsTr("Exit") }
+    })
+
+    function pressButton(id) {
+        switch (id) {
+        case "bookmarks": openBookmarks(0); break;
+        case "history": openHistory(); break;
+        case "private": togglePrivate(); break;
+        case "settings": openSettings(); break;
+        case "exit": exitRequested(); break;
+        }
+    }
+
+    // Reads the arrangement and puts the rows and buttons in its order.
+    function arrange() {
+        layout = JSON.parse(Arrange.home(Session.value("home_layout"), Session.value("most_visited") === "true"));
+        // A hidden Private button still shows while private browsing is on: it is the way out.
+        buttonOrder = JSON.parse(Arrange.list("buttons", layout.buttons)).entries
+            .filter(e => (e.shown || (e.id === "private" && privateMode)) && buttonKinds[e.id] !== undefined).map(e => e.id);
+        const shown = JSON.parse(Arrange.list("rows", layout.rows)).entries;
+        const ordered = [];
+        for (const entry of shown) {
+            for (const r of railsById.filter(r => r.id === entry.id)) {
+                r.rail.shownByUser = entry.shown;
+                ordered.push(r.rail);
+            }
+        }
+        if (ordered.length !== railOrder.length || ordered.some((r, i) => r !== railOrder[i])) {
+            railOrder = ordered;
+            rails.rails = [top].concat(ordered);
+        }
+    }
+
     function refresh() {
+        arrange();
         const t = JSON.parse(Library.tiles());
-        tiles = t.map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url, holdable: true }))
+        tiles = !quickRow.shownByUser ? [] : t.map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url, holdable: true }))
                  .concat([{ kind: "add", id: -1, title: qsTr("Add site"), icon: "list-add" }]);
-        mostVisited = privateMode ? [] : JSON.parse(Library.mostVisited(10))
+        mostVisited = privateMode || !mostRow.shownByUser ? [] : JSON.parse(Library.mostVisited(10))
             .map(s => ({ kind: "site", id: s.id, title: s.title, url: s.url }));
         const b = JSON.parse(Library.startBookmarks(bookmarkSlots));
         let cards = b.folders.map(f => ({
@@ -82,7 +135,7 @@ BigscreenUI.Page {
         } else {
             cards = cards.slice(0, bookmarkSlots);
         }
-        bookmarkCards = cards;
+        bookmarkCards = bookmarkRow.shownByUser ? cards : [];
     }
 
     function folderDetail(folders, bookmarks) {
@@ -99,8 +152,18 @@ BigscreenUI.Page {
         return parts.join(", ");
     }
 
+    // The rails by the id each is arranged under (the lines of Bookmarks move together), and in the user's order.
+    readonly property var railsById: [
+        { id: "quick_access", icon: "go-home", rail: quickRow },
+        { id: "most_visited", icon: "view-history", rail: mostRow },
+        { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow },
+        { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow2 },
+        { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow3 },
+        { id: "bookmarks", icon: "bookmarks", rail: bookmarkRow4 }
+    ]
+    property var railOrder: [quickRow, mostRow, bookmarkRow, bookmarkRow2, bookmarkRow3, bookmarkRow4]
     // The rows that have cards, top to bottom.
-    readonly property var rows: [quickRow, mostRow, bookmarkRow].filter(r => r.count > 0)
+    readonly property var rows: railOrder.filter(r => r.count > 0)
 
     // Focus when the start page is shown: the card that opened the page, else the first card. It waits for the rails
     // to take their new cards (a rail with none is taken off the page until it has some).
@@ -222,6 +285,8 @@ BigscreenUI.Page {
 
     component CardRail: BigscreenUI.ContentRail {
         id: rail
+        // False for a row hidden in Settings → Start page: it then gets no cards.
+        property bool shownByUser: true
         Keys.onUpPressed: page.moveRow(rail, -1)
         Keys.onDownPressed: page.moveRow(rail, 1)
     }
@@ -279,31 +344,17 @@ BigscreenUI.Page {
                         onClicked: page.search()
                     }
 
-                    TopButton {
-                        icon.name: "bookmarks"
-                        label: qsTr("Bookmarks")
-                        onClicked: page.openBookmarks(0)
-                    }
-                    TopButton {
-                        icon.name: "view-history"
-                        label: qsTr("History")
-                        onClicked: page.openHistory()
-                    }
-                    TopButton {
-                        icon.name: "view-private"
-                        label: page.privateMode ? qsTr("Private: on") : qsTr("Private")
-                        checked: page.privateMode
-                        onClicked: page.togglePrivate()
-                    }
-                    TopButton {
-                        icon.name: "settings-configure"
-                        label: qsTr("Settings")
-                        onClicked: page.openSettings()
-                    }
-                    TopButton {
-                        icon.name: "window-close-symbolic"
-                        label: qsTr("Exit")
-                        onClicked: page.exitRequested()
+                    Repeater {
+                        model: page.buttonOrder
+
+                        delegate: TopButton {
+                            required property string modelData
+                            objectName: modelData
+                            icon.name: page.buttonKinds[modelData].icon
+                            label: page.buttonKinds[modelData].label
+                            checked: modelData === "private" && page.privateMode
+                            onClicked: page.pressButton(modelData)
+                        }
                     }
                 }
 
@@ -348,9 +399,32 @@ BigscreenUI.Page {
         CardRail {
             id: bookmarkRow
             title: qsTr("Bookmarks")
-            model: page.bookmarkCards
+            model: page.bookmarkCards.slice(0, page.layout.perRow)
             delegate: Card {
                 onClicked: page.open(bookmarkRow, modelData, index)
+            }
+        }
+
+        // The further lines of Bookmarks, under the one title.
+        CardRail {
+            id: bookmarkRow2
+            model: page.bookmarkCards.slice(page.layout.perRow, page.layout.perRow * 2)
+            delegate: Card {
+                onClicked: page.open(bookmarkRow2, modelData, index)
+            }
+        }
+        CardRail {
+            id: bookmarkRow3
+            model: page.bookmarkCards.slice(page.layout.perRow * 2, page.layout.perRow * 3)
+            delegate: Card {
+                onClicked: page.open(bookmarkRow3, modelData, index)
+            }
+        }
+        CardRail {
+            id: bookmarkRow4
+            model: page.bookmarkCards.slice(page.layout.perRow * 3, page.layout.perRow * 4)
+            delegate: Card {
+                onClicked: page.open(bookmarkRow4, modelData, index)
             }
         }
     }

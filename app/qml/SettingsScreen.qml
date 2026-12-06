@@ -181,6 +181,17 @@ BigscreenUI.ScrollablePage {
                 screen.pageRequested("menu");
             }
         }
+        SettingsRow {
+            id: homeRow
+            icon.name: "go-home"
+            text: qsTr("Start page")
+            description: qsTr("Put its rows and buttons in your order, hide the ones you don't use, and show more bookmarks")
+            value: (screen.revision, screen.orderValue(JSON.parse(Arrange.home(Session.value("home_layout"), Session.value("most_visited") === "true"))))
+            onClicked: {
+                screen.lastRow = homeRow;
+                screen.pageRequested("home");
+            }
+        }
         BigscreenUI.SwitchDelegate {
             id: adBlockRow
             Layout.fillWidth: true
