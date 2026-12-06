@@ -109,9 +109,12 @@ impl qobject::LinkMenu {
     }
 
     fn open_in(&self, id: &QString, address: &QString) -> QString {
-        let id = String::from(id);
+        let (id, address) = (String::from(id), String::from(address));
+        if !link_menu::can_open_elsewhere(&address) {
+            return QString::from("failed");
+        }
         let Some(opener) = found().into_iter().find(|o| o.id == id) else { return QString::from("gone") };
-        match crate::players_object::start(&opener.command(&String::from(address))) {
+        match crate::players_object::start(&opener.command(&address)) {
             Ok(()) => QString::from(""),
             Err(error) => {
                 eprintln!("sofa: could not start {}: {error}", opener.id);

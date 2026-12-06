@@ -171,6 +171,13 @@ fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
     text.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix))
 }
 
+/// Whether `link` may be handed to another program: a link the menu offers to open elsewhere, written as a whole
+/// address with its scheme, so the program can't take it for one of its options.
+#[must_use]
+pub fn can_open_elsewhere(link: &str) -> bool {
+    url::Url::parse(link).is_ok() && actions(link, "").contains(&Action::OpenElsewhere)
+}
+
 fn is_web(url: &str) -> bool {
     starts_with_ignore_case(url, "http://") || starts_with_ignore_case(url, "https://")
 }
@@ -251,6 +258,18 @@ pub fn openers(dirs: &[PathBuf], own_id: &str) -> Vec<Opener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_whole_address_goes_to_another_program() {
+        assert!(can_open_elsewhere("https://example.com/page"));
+        assert!(can_open_elsewhere("mailto:someone@example.com"));
+        assert!(!can_open_elsewhere("--new-instance"));
+        assert!(!can_open_elsewhere("-e"));
+        assert!(!can_open_elsewhere("page.html"));
+        assert!(!can_open_elsewhere(""));
+        assert!(!can_open_elsewhere("javascript:alert(1)"));
+        assert!(!can_open_elsewhere("data:text/plain,x"));
+    }
 
     #[test]
     fn a_web_link_offers_a_tab_another_program_and_its_address() {
