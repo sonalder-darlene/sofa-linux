@@ -149,7 +149,8 @@ jobs:
             arch) pacman -Syu --noconfirm --needed git sudo ;;
             fedora) dnf install -y git sudo util-linux ;;
             debian) apt-get update && apt-get install -y git sudo ca-certificates ;;
-            opensuse*) zypper --non-interactive install git sudo tar gzip shadow util-linux findutils ;;
+            # gawk: else one of these brings busybox's awk, which the build tools ./sofa.sh deps installs conflict with
+            opensuse*) zypper --non-interactive install git sudo tar gzip shadow util-linux findutils gawk ;;
           esac
       - uses: actions/checkout@v5
       - name: ./sofa.sh deps --install --yes
