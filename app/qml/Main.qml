@@ -66,6 +66,10 @@ T.ApplicationWindow {
     // How many pages out of sight stay loaded on this computer.
     readonly property int liveKeep: Session.liveBackground()
     property double lastBackOnStart: 0
+    // How pages are shown (Settings): their size as a zoom every page starts with, and whether sites without a dark
+    // theme are darkened.
+    property real pageZoom: Core.pageZoom(Session.value("text_zoom"))
+    property bool darkPages: Session.value("dark_pages") === "true"
 
     // Anything Sofa asks over the page or the start page: while one is up the arrows and OK belong to it.
     readonly property bool dialogOpen: linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
@@ -188,6 +192,7 @@ T.ApplicationWindow {
             tab.view = pageComponent.createObject(pageLayer, {
                 main: root,
                 tabId: tab.id,
+                zoomFactor: root.pageZoom,
                 profile: tab.private ? root.privateProfile : root.profile
             });
             if (tab.url !== "") {
@@ -637,7 +642,7 @@ T.ApplicationWindow {
             break;
         case "zoomOut": if (view) view.zoomFactor = Math.max(0.25, Math.round((view.zoomFactor - 0.1) * 10) / 10); break;
         case "zoomIn": if (view) view.zoomFactor = Math.min(5, Math.round((view.zoomFactor + 0.1) * 10) / 10); break;
-        case "zoomReset": if (view) view.zoomFactor = 1; break;
+        case "zoomReset": if (view) view.zoomFactor = pageZoom; break;
         case "settings": openSettings(); break;
         }
     }
@@ -683,6 +688,17 @@ T.ApplicationWindow {
         if (target !== "") {
             currentView.guard.userNavigation();
             openInCurrent(target);
+        }
+    }
+
+    // Settings changed how pages are shown: the pages that are loaded follow at once.
+    function readPageLook() {
+        pageZoom = Core.pageZoom(Session.value("text_zoom"));
+        darkPages = Session.value("dark_pages") === "true";
+        for (const id in tabs) {
+            if (tabs[id].view) {
+                tabs[id].view.zoomFactor = pageZoom;
+            }
         }
     }
 
@@ -1218,6 +1234,7 @@ T.ApplicationWindow {
         visible: root.screen === "settings"
         focus: visible
         pinPad: pinPad
+        onPageLookChanged: root.readPageLook()
         onNotify: text => root.notify(text)
         onChooseEngine: {
             root.openScreen("setup");

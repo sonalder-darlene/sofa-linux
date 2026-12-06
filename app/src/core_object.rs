@@ -26,6 +26,14 @@ pub mod qobject {
         /// The ways to donate that Support Sofa lists: `[{id, address, short}]`.
         #[qinvokable]
         fn coins(&self) -> QString;
+        /// The page sizes Settings offers, in percent: a JSON array of numbers.
+        #[qinvokable]
+        #[cxx_name = "textSizes"]
+        fn text_sizes(&self) -> QString;
+        /// The zoom pages get for the stored size `stored` (1 for their own size).
+        #[qinvokable]
+        #[cxx_name = "pageZoom"]
+        fn page_zoom(&self, stored: &QString) -> f64;
     }
 }
 
@@ -58,5 +66,13 @@ impl qobject::Core {
             .map(|c| serde_json::json!({ "id": c.id, "address": c.address, "short": sofa_core::donations::short(c.address) }))
             .collect();
         crate::reply::text(&serde_json::Value::Array(list))
+    }
+
+    fn text_sizes(&self) -> QString {
+        crate::reply::text(&serde_json::json!(sofa_core::page_look::TEXT_SIZES))
+    }
+
+    fn page_zoom(&self, stored: &QString) -> f64 {
+        sofa_core::page_look::zoom(&String::from(stored))
     }
 }

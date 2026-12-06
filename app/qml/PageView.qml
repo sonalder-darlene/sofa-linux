@@ -98,6 +98,8 @@ WebEngineView {
         script.runsOnSubFrames = true;
         userScripts.insert(script);
     }
+    // Sites without a dark theme of their own are darkened when Settings say so.
+    settings.forceDarkMode: main.darkPages
 
     // Out of sight (another tab or screen in front, or Sofa's window hidden): muted at once, then its media
     // paused and the page frozen, so it can't play, run or open anything. In sight: running again, its media

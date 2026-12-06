@@ -29,6 +29,8 @@ BigscreenUI.ScrollablePage {
     signal pageRequested(string name)
     signal back()
     signal notify(string text)
+    // The size of pages or Dark web pages changed.
+    signal pageLookChanged()
 
     title: qsTr("Settings")
     background: BigscreenUI.AmbientBackground {}
@@ -53,6 +55,12 @@ BigscreenUI.ScrollablePage {
         lastRow.forceActiveFocus();
     }
 
+    // The setting `key` as it is now. A binding hands in `revision` so that it is read again when a setting changes:
+    // a value that is only named and not used may not count as something the binding depends on.
+    function setting(key, revision) {
+        return Session.value(key);
+    }
+
     // What a row says about an order of things: how many are hidden, else whether it is the user's own.
     function orderValue(info) {
         return info.hidden > 0 ? Words.count(info.hidden, qsTr("%n hidden"), qsTr("%n hidden"))
@@ -71,11 +79,10 @@ BigscreenUI.ScrollablePage {
         return open === "page" ? (page !== "" ? Session.label(page) : qsTr("A web page"))
              : open === "last" ? qsTr("Where I left off") : qsTr("Start page");
     }
-    readonly property bool adBlock: (revision, Session.value("adblock") === "true")
+    readonly property bool adBlock: setting("adblock", revision) === "true"
     // The main DNS service chosen, by its short name.
     readonly property string dnsName: {
-        revision;
-        const main = Session.value("dns_main");
+        const main = setting("dns_main", revision);
         return main === "" ? qsTr("System DNS") : JSON.parse(Dns.describe(main)).name;
     }
 
@@ -87,7 +94,7 @@ BigscreenUI.ScrollablePage {
         { text: qsTr("Always"), value: "-1" },
         { text: qsTr("Never"), detail: qsTr("Nothing is saved"), value: "0" }
     ]
-    readonly property string historyDays: (revision, Session.value("history_days"))
+    readonly property string historyDays: setting("history_days", revision)
 
     function askHistory() {
         choice.ask(qsTr("Keep history for"),
@@ -97,6 +104,18 @@ BigscreenUI.ScrollablePage {
             Library.keepHistoryFor(Number(value));
             revision++;
         }, Math.max(0, historyChoices.findIndex(c => c.value === historyDays)));
+    }
+
+    readonly property string textZoom: setting("text_zoom", revision)
+    readonly property bool darkPages: setting("dark_pages", revision) === "true"
+
+    function askTextSize() {
+        const sizes = JSON.parse(Core.textSizes()).map(size => ({ text: qsTr("%1%").arg(size), value: String(size) }));
+        choice.ask(qsTr("Text size"), qsTr("How large pages are shown. Zoom in the menu changes one page from there."), sizes, value => {
+            Session.setValue("text_zoom", value);
+            revision++;
+            screen.pageLookChanged();
+        }, Math.max(0, sizes.findIndex(s => s.value === textZoom)));
     }
 
     // Parental PIN: what it does and Choose a PIN while none is set; Change and Turn off once one is. Neither asks
@@ -246,6 +265,30 @@ BigscreenUI.ScrollablePage {
             onClicked: {
                 screen.lastRow = backgroundRow;
                 screen.pageRequested("background");
+            }
+        }
+        SettingsRow {
+            id: textSizeRow
+            icon.name: "format-font-size-more"
+            text: qsTr("Text size")
+            description: qsTr("How large pages are shown")
+            value: qsTr("%1%").arg(screen.textZoom)
+            onClicked: {
+                screen.lastRow = textSizeRow;
+                screen.askTextSize();
+            }
+        }
+        BigscreenUI.SwitchDelegate {
+            id: darkPagesRow
+            Layout.fillWidth: true
+            icon.name: "color-management"
+            text: qsTr("Dark web pages")
+            description: qsTr("Darkens sites that don't have a dark theme")
+            checked: screen.darkPages
+            onToggled: {
+                Session.setValue("dark_pages", checked ? "true" : "false");
+                screen.revision++;
+                screen.pageLookChanged();
             }
         }
         BigscreenUI.SwitchDelegate {

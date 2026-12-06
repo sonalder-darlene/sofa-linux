@@ -13,6 +13,7 @@ use crate::arrangement::{Arrangement, HomeLayout, MENU};
 use crate::background;
 use crate::dns;
 use crate::history_days;
+use crate::page_look;
 use crate::start::{self, Choice};
 
 /// The keys Settings keeps, with their defaults. The names match Sofa on Android, so a settings backup reads the same.
@@ -44,6 +45,9 @@ pub const SETTINGS: &[(&str, &str)] = &[
     // What the start page is drawn on, and how much its picture is veiled (crate::background).
     ("home_background", ""),
     ("home_dim", background::DEFAULT_DIM),
+    // How large pages are shown, in percent (crate::page_look), and whether sites without a dark theme are darkened.
+    ("text_zoom", "100"),
+    ("dark_pages", "false"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -176,7 +180,7 @@ fn check(key: &str, value: &str) -> Option<String> {
     match key {
         "search_engine" => (v.is_empty() || address::engine(v).is_some()).then(|| v.to_owned()),
         "adblock" | "dns_strict" | "cookies" | "block_3p_cookies" | "send_gpc" | "javascript" | "autoplay"
-        | "most_visited" => matches!(v, "true" | "false").then(|| v.to_owned()),
+        | "most_visited" | "dark_pages" => matches!(v, "true" | "false").then(|| v.to_owned()),
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
@@ -187,6 +191,7 @@ fn check(key: &str, value: &str) -> Option<String> {
         // A picture is taken on trust here: whether its file is there is looked at when the page is drawn.
         "home_background" => Some(background::Choice::decode(v, true).encode()),
         "home_dim" => Some(background::dim(v).0.to_owned()),
+        "text_zoom" => page_look::text_size(v).map(|size| size.to_string()),
         "start_page" | "last_page" => {
             if v.is_empty() {
                 Some(String::new())
@@ -339,6 +344,22 @@ mod tests {
         assert_eq!(s.get("home_dim"), "medium");
         assert!(s.set("home_dim", "off")?);
         assert_eq!(s.get("home_dim"), "off");
+        Ok(())
+    }
+
+    #[test]
+    fn the_page_look_takes_only_what_settings_offers() -> io::Result<()> {
+        let mut s = KeyFile::load(None, SETTINGS);
+        assert_eq!(s.get("text_zoom"), "100");
+        assert!(s.set("text_zoom", " 130 ")?);
+        assert_eq!(s.get("text_zoom"), "130");
+        assert!(!s.set("text_zoom", "131")?);
+        assert!(!s.set("text_zoom", "large")?);
+        assert_eq!(s.get("text_zoom"), "130");
+        assert_eq!(s.get("dark_pages"), "false");
+        assert!(s.set("dark_pages", "true")?);
+        assert!(!s.set("dark_pages", "1")?);
+        assert_eq!(s.get("dark_pages"), "true");
         Ok(())
     }
 
