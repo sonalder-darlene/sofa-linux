@@ -908,8 +908,13 @@ T.ApplicationWindow {
             setupScreen.start();
         } else {
             show();
-            // As on Android: not on the first start, which already asks a question.
-            Qt.callLater(tellIfEngineOld);
+            // Not on the first start, which already asks a question. The questions about ad blocking
+            // come first, for a copy of Sofa that never asked them.
+            Qt.callLater(() => {
+                if (!adQuestions.ask()) {
+                    tellIfEngineOld();
+                }
+            });
         }
     }
 
@@ -1365,8 +1370,22 @@ T.ApplicationWindow {
                 const next = root.afterSetup;
                 root.afterSetup = null;
                 next();
+                Qt.callLater(adQuestions.ask);
             } else {
                 root.screenBack();
+            }
+        }
+    }
+
+    // The questions about ad blocking asked once (stronger blocking, list updates).
+    AdQuestions {
+        id: adQuestions
+        onSay: words => root.notify(words)
+        onDone: {
+            if (root.screen === "page" && root.currentView) {
+                root.currentView.forceActiveFocus();
+            } else {
+                root.focusScreen();
             }
         }
     }

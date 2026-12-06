@@ -16,6 +16,7 @@ fn main() {
 
     let qml = [
         "qml/Main.qml",
+        "qml/AdQuestions.qml",
         "qml/ArrangeEditor.qml",
         "qml/BackgroundLook.qml",
         "qml/BackgroundPage.qml",
