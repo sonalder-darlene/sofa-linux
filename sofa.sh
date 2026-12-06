@@ -31,6 +31,10 @@ Usage: ./sofa.sh COMMAND [OPTIONS]
                              or the folder you name)
   uninstall [--purge]        Remove exactly what install put there; --purge also deletes your Sofa data
   update                     git pull, rebuild and reinstall where it was installed
+  package [deb|rpm|arch] [--deps]
+                             Build this distribution's own package into build/packages, with its own tool
+                             (dpkg-buildpackage, rpmbuild, makepkg); --deps first installs what that needs
+  dist                       Make the release tarballs the packages build from, into build/dist
   flatpak [--lint]           Build the Flatpak from packaging/flatpak and install it for this user
   check                      Print the Qt and engine versions and what this build can play
   help                       Show this help
@@ -99,6 +103,18 @@ distro_qt_version() {
     if [[ $v =~ ^[0-9]+\.[0-9]+ ]]; then echo "$v"; fi
 }
 
+# A sentence (with a leading space) naming the release of this distribution whose Qt is new enough, where one is
+# known; nothing otherwise. Keep in step with README.md.
+release_with_qt() {
+    local id=""
+    # shellcheck source=/dev/null
+    [[ -r /etc/os-release ]] && id="$(. /etc/os-release && echo "${ID:-}")"
+    case "$id" in
+        debian) echo " Debian testing and unstable have it, and the Debian package builds there." ;;
+        fedora) echo " Fedora 44 and newer have it, and the Fedora package builds there." ;;
+    esac
+}
+
 # Whether version $1 is $2 or newer.
 version_at_least() {
     [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" == "$2" ]]
@@ -152,7 +168,7 @@ cmd_deps() {
     fi
     local qt; qt="$(distro_qt_version "$os")"
     if [[ -n $qt ]] && ! version_at_least "$qt" "$QT_MIN"; then
-        die "This distribution offers Qt $qt, and Sofa needs Qt $QT_MIN or newer: it is what Plasma Bigscreen and KDE's TV components build on, and older web engines miss many security fixes. Install Sofa as a Flatpak instead, which brings a current Qt and web engine: ./sofa.sh flatpak (or, with Nix: nix run .)"
+        die "This release offers Qt $qt, and Sofa needs Qt $QT_MIN or newer: it is what Plasma Bigscreen and KDE's TV components build on, and older web engines miss many security fixes.$(release_with_qt) On this release, run Sofa with Nix (nix run .) or as a Flatpak, which brings its own Qt and web engine (./sofa.sh flatpak)."
     fi
     [[ -n $qt ]] || warn "I can't tell which Qt this distribution offers. Sofa needs Qt $QT_MIN or newer; if it is older, the build stops and says so."
     if $install; then
@@ -358,6 +374,27 @@ cmd_flatpak() {
     say "Done: flatpak run $APP_ID"
 }
 
+# The distribution's own package, built with its own tool from the release tarballs.
+cmd_package() {
+    local format="" args=()
+    for arg in "$@"; do
+        case "$arg" in
+            deb|rpm|arch) format=$arg ;;
+            *) args+=("$arg") ;;
+        esac
+    done
+    if [[ -z $format ]]; then
+        case "$(os_id)" in
+            debian) format=deb ;;
+            fedora) format=rpm ;;
+            arch) format=arch ;;
+            nixos) die "On NixOS the package is the flake's: nix build . (and nixosModules.default installs it)" ;;
+            *) die "package: say which one: deb, rpm or arch" ;;
+        esac
+    fi
+    "$ROOT/packaging/package.sh" "$format" "${args[@]}"
+}
+
 cmd_check() {
     [[ -x "$(built_binary)" ]] || cmd_build
     "$(built_binary)" --check
@@ -373,6 +410,8 @@ main() {
         install) cmd_install "$@" ;;
         uninstall) cmd_uninstall "$@" ;;
         update) cmd_update "$@" ;;
+        package) cmd_package "$@" ;;
+        dist) "$ROOT/packaging/dist.sh" "$@" ;;
         flatpak) cmd_flatpak "$@" ;;
         check) cmd_check "$@" ;;
         help|-h|--help) usage ;;

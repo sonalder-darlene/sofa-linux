@@ -35,6 +35,48 @@ in a new code base made for Linux.
 
 More filter lists, site filters and Sofa's own video player come next.
 
+## Install
+
+Sofa is made to be a normal package of your distribution: one program in `/usr/bin`, with a man page
+(`man sofa-tv-browser`), shell completions, a desktop entry and AppStream metadata, built against the Qt WebEngine
+your distribution ships and keeps patched. It needs **Qt 6.11 or newer**.
+
+| Distribution | Package | Builds on |
+|---|---|---|
+| Debian | [`packaging/debian/`](packaging/debian/), `./sofa.sh package deb` | testing and unstable (Debian 13 has Qt 6.8: too old) |
+| Fedora | [`packaging/fedora/sofa-tv-browser.spec`](packaging/fedora/sofa-tv-browser.spec), `./sofa.sh package rpm` | Fedora 44 and newer (Fedora 43 has Qt 6.10: too old) |
+| Arch Linux | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD), `./sofa.sh package arch` | current Arch |
+| NixOS, Nix | the flake: `nix run github:sonalder-darlene/sofa-linux`, or the NixOS module below | nixpkgs unstable |
+
+`./sofa.sh package` builds the package of the distribution you are on into `build/packages/`, with the
+distribution's own tool (`dpkg-buildpackage`, `rpmbuild`, `makepkg`) and its own build flags; `--deps` first installs
+what that needs. Install the result with `apt install ./…deb`, `dnf install ./…rpm` or `pacman -U …pkg.tar.zst`.
+There is no package repository yet, and none of these is in its distribution's archive.
+
+The packages build without the network, from three release tarballs that `./sofa.sh dist` makes
+([`packaging/dist.sh`](packaging/dist.sh)): Sofa's source, the Rust crates it is built from, and KDE's bigscreen-ui.
+No distribution has a package of bigscreen-ui yet, so each package carries it, unchanged, in a folder only Sofa reads
+(`/usr/lib/…/sofa-tv-browser/qml`); it goes once the distribution has its own.
+
+**NixOS:**
+
+```nix
+{
+  inputs.sofa.url = "github:sonalder-darlene/sofa-linux";
+  # in a NixOS configuration:
+  imports = [ inputs.sofa.nixosModules.default ];
+  programs.sofa-tv-browser.enable = true;
+  programs.sofa-tv-browser.defaultBrowser = true;   # links open in Sofa, for users who chose no other browser
+}
+```
+
+The module builds Sofa with your system's nixpkgs; `overlays.default` adds `pkgs.sofa-tv-browser` instead, and
+`nix develop` gives a shell with everything the build needs.
+
+**Default browser:** `xdg-settings set default-web-browser org.example.SofaTV.desktop` (the app ID is a placeholder
+for now, see below), or choose Sofa in your desktop's settings. On Debian the package also registers Sofa as an
+`x-www-browser` alternative.
+
 ## Install from the source
 
 One script does everything; nothing uses root unless you ask for it.
@@ -51,14 +93,13 @@ cd sofa-linux
 | `./sofa.sh deps [--install] [--yes]` | The build packages for Arch, Fedora, Debian/Ubuntu or openSUSE, once it has checked their Qt (NixOS: use the flake) |
 | `./sofa.sh build [--debug]` | Builds into `build/` |
 | `./sofa.sh run [--fresh] [ADDRESS]` | Runs the build without installing; `--fresh` uses a throwaway profile |
-| `./sofa.sh install [--system]` | Installs into `~/.local`, or `/usr/local` with `--system` (uses sudo) |
+| `./sofa.sh install [--system \| --prefix DIR]` | Installs into `~/.local`, `/usr/local` with `--system` (uses sudo), or the folder you name |
 | `./sofa.sh uninstall [--purge]` | Removes what `install` put there; `--purge` also deletes your Sofa data |
 | `./sofa.sh update` | `git pull`, rebuild, reinstall |
+| `./sofa.sh package [deb\|rpm\|arch] [--deps]` | Builds your distribution's own package into `build/packages/` |
+| `./sofa.sh dist` | Makes the release tarballs the packages build from, into `build/dist/` |
 | `./sofa.sh flatpak` | Builds the Flatpak and installs it for you |
 | `./sofa.sh check` | Prints the Qt and engine versions and which video formats this build plays |
-
-**With Nix:** `nix run github:sonalder-darlene/sofa-linux`, or `nix develop` for a shell with everything the build
-needs.
 
 **Needs:** Qt 6.11 or newer with Qt WebEngine, KDE's Kirigami and
 [bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui) (KDE's components for TV apps), SQLite, Rust, CMake,
@@ -66,7 +107,7 @@ pkg-config and lld. Where the distribution has no bigscreen-ui package, the buil
 with Sofa, into a folder only Sofa uses (it then needs git and KDE's extra-cmake-modules, KI18n, KColorScheme and
 KCoreAddons, which `./sofa.sh deps` lists). That is
 Arch, openSUSE Tumbleweed, Fedora 44 or newer and Debian testing today. On a distribution with an older Qt (Debian 13,
-Ubuntu 26.04), `./sofa.sh deps` says so: use the Flatpak there, or Nix.
+Ubuntu 26.04, Fedora 43), `./sofa.sh deps` says so: use Nix or the Flatpak there.
 
 **The web engine** is the one your distribution (or the Flatpak runtime) ships and keeps patched; Sofa never bundles
 its own. Settings → About Sofa shows how far its security fixes reach, and Sofa tells you, once in a while, when they
@@ -99,7 +140,7 @@ Your data stays on this computer: bookmarks and history in `~/.local/share/<app 
 
 ## Flatpak
 
-The manifest is in [`packaging/flatpak/`](packaging/flatpak/manifest.yml). It builds on the KDE runtime and the
+The Flatpak is an extra, for distributions whose Qt is too old for the native package. The manifest is in [`packaging/flatpak/`](packaging/flatpak/manifest.yml). It builds on the KDE runtime and the
 shared Qt WebEngine base, keeps the engine's sandbox on, and asks only for the display, sound, network, the GPU and
 your Downloads folder; any other file goes through the file chooser. `./sofa.sh flatpak` builds it with
 `flatpak-builder` and Flatpak's
@@ -116,7 +157,9 @@ Rust crates so the build needs no network. It isn't on Flathub yet.
 - **[CXX-Qt](https://github.com/KDAB/cxx-qt)** (`app/src/`) joins the two, and a **thin C++ layer**
   (`app/cpp/`) does only what Qt WebEngine needs done in C++: it asks the Rust core about every request and decides
   nothing itself.
-- **CMake** runs Cargo and installs the files; `./sofa.sh` wraps it.
+- **CMake** runs Cargo and installs the files under any prefix (`DESTDIR` and `GNUInstallDirs` honoured, compiler and
+  linker flags taken from the environment: `CXXFLAGS`, `RUSTFLAGS`); `./sofa.sh` wraps it. With `vendor/` and
+  `bigscreen-ui/` beside `CMakeLists.txt` (a release's other two tarballs) it downloads nothing.
 
 The app ID in [`APP_ID`](APP_ID) is a placeholder until Sofa has its own domain; it is used for the `.desktop` file,
 the Wayland app ID and the data folder (`~/.local/share/<app ID>`).

@@ -1,0 +1,73 @@
+Source: sofa-tv-browser
+Section: web
+Priority: optional
+Maintainer: sonalder-darlene <73744170+sonalder-darlene@users.noreply.github.com>
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+Homepage: https://github.com/sonalder-darlene/sofa-linux
+Vcs-Git: https://github.com/sonalder-darlene/sofa-linux.git
+Vcs-Browser: https://github.com/sonalder-darlene/sofa-linux
+Build-Depends:
+ debhelper-compat (= 13),
+ appstream <!nocheck>,
+ cargo (>= 1.87),
+ cmake (>= 3.22),
+ desktop-file-utils <!nocheck>,
+ extra-cmake-modules (>= 6.14~),
+ gettext,
+ libkf6colorscheme-dev (>= 6.14~),
+ libkf6coreaddons-dev (>= 6.14~),
+ libkf6i18n-dev (>= 6.14~),
+ libkirigami-dev (>= 6.14~),
+ libsqlite3-dev,
+ lld,
+ ninja-build,
+ pkgconf,
+ qt6-base-dev (>= 6.11~),
+ qt6-declarative-dev (>= 6.11~),
+ qt6-svg-dev (>= 6.11~),
+ qt6-webengine-dev (>= 6.11~),
+ rustc (>= 1.87),
+
+Package: sofa-tv-browser
+Architecture: amd64 arm64
+Depends:
+ qml6-module-org-kde-coreaddons,
+ qml6-module-org-kde-kirigami,
+ qml6-module-qtqml,
+ qml6-module-qtqml-models,
+ qml6-module-qtqml-workerscript,
+ qml6-module-qtquick,
+ qml6-module-qtquick-controls,
+ qml6-module-qtquick-dialogs,
+ qml6-module-qtquick-effects,
+ qml6-module-qtquick-layouts,
+ qml6-module-qtquick-templates,
+ qml6-module-qtquick-window,
+ qml6-module-qtwebengine,
+ qt6-svg-plugins,
+ ${misc:Depends},
+ ${shlibs:Depends},
+Recommends:
+ breeze-icon-theme,
+ qml6-module-org-kde-desktop,
+ qt6-wayland,
+Suggests:
+ plasma-bigscreen,
+Provides:
+ www-browser,
+Description: TV web browser for KDE Plasma Bigscreen, driven by a remote
+ Sofa is a web browser for the TV, made for KDE Plasma Bigscreen and driven
+ from the couch with a TV remote, a game pad or a keyboard. On its own
+ screens the arrows move the focus; on a page they move a pointer.
+ .
+ It has a start page with your sites, tabs, bookmarks in folders, history
+ and private browsing, and blocks ads, trackers, pop-ups and pop-unders from
+ the start. Pages get no camera, microphone, location or notifications.
+ .
+ Sofa uses the system's web engine (Qt WebEngine) and keeps everything on
+ this computer: no account and no servers of its own.
+ .
+ This package carries KDE's bigscreen-ui components (the QML module
+ org.kde.bigscreen.ui), which Debian has no package of yet, in a folder of
+ its own that only Sofa reads.

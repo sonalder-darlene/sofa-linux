@@ -15,6 +15,7 @@
       rpathFlags = pkgs: "-C link-arg=-Wl,-rpath,${qtEnv pkgs}/lib:${pkgs.stdenv.cc.cc.lib}/lib:${pkgs.sqlite.out}/lib";
 
       cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+      appId = lib.trim (builtins.readFile ./APP_ID);
 
       # KDE's components for TV apps, which Sofa's screens are made of. Built from its release tag until nixpkgs has it.
       bigscreen-ui = pkgs: pkgs.stdenv.mkDerivation {
@@ -76,7 +77,59 @@
     in {
       packages = forAll (pkgs: { default = sofa pkgs; bigscreen-ui = bigscreen-ui pkgs; });
 
-      checks = forAll (pkgs: { default = sofa pkgs; });
+      # For a system's own package set: `nixpkgs.overlays = [ sofa.overlays.default ];` gives pkgs.sofa-tv-browser.
+      overlays.default = final: _prev: { sofa-tv-browser = sofa final; };
+
+      # NixOS: `imports = [ sofa.nixosModules.default ]; programs.sofa-tv-browser.enable = true;`
+      nixosModules.default = { config, pkgs, ... }:
+        let cfg = config.programs.sofa-tv-browser; in {
+          options.programs.sofa-tv-browser = {
+            enable = lib.mkEnableOption "Sofa, a TV web browser for KDE Plasma Bigscreen";
+            package = lib.mkOption {
+              type = lib.types.package;
+              default = sofa pkgs;
+              defaultText = lib.literalMD "Sofa built with this system's nixpkgs (it needs Qt 6.11 or newer)";
+              description = "The Sofa package to install.";
+            };
+            defaultBrowser = lib.mkEnableOption ''
+              Sofa as the browser that links and web pages open in, for every user who has not chosen another
+              (the system's `mimeapps.list`)'';
+          };
+          config = lib.mkIf cfg.enable {
+            environment.systemPackages = [ cfg.package ];
+            xdg.mime.defaultApplications = lib.mkIf cfg.defaultBrowser (lib.genAttrs
+              [ "text/html" "application/xhtml+xml" "x-scheme-handler/http" "x-scheme-handler/https" ]
+              (_: "${appId}.desktop"));
+          };
+        };
+
+      checks = forAll (pkgs: {
+        default = sofa pkgs;
+        # The NixOS module evaluates, installs the package and writes the default browser where the desktop reads it.
+        nixos-module =
+          let
+            system = nixpkgs.lib.nixosSystem {
+              modules = [
+                self.nixosModules.default
+                {
+                  nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+                  programs.sofa-tv-browser = { enable = true; defaultBrowser = true; };
+                  boot.loader.grub.enable = false;
+                  fileSystems."/" = { device = "none"; fsType = "tmpfs"; };
+                  system.stateVersion = lib.trivial.release;
+                }
+              ];
+            };
+            installed = lib.any (p: (p.pname or "") == "sofa-tv-browser") system.config.environment.systemPackages;
+          in
+          assert lib.assertMsg installed "the module does not install Sofa";
+          pkgs.runCommand "sofa-nixos-module-check" { } ''
+            grep -x 'x-scheme-handler/https=${appId}.desktop' ${system.config.environment.etc."xdg/mimeapps.list".source}
+            grep -x 'text/html=${appId}.desktop' ${system.config.environment.etc."xdg/mimeapps.list".source}
+            test -e ${sofa pkgs}/share/applications/${appId}.desktop
+            touch $out
+          '';
+      });
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {

@@ -3,6 +3,9 @@ CLAUDE.local.md
 /build/
 /target/
 /result*
+# A release tarball's crates and KDE components, when unpacked into the tree (packaging/dist.sh).
+/vendor/
+/bigscreen-ui/
 /.flatpak-builder/
 /flatpak-build/
 /flatpak-repo/

@@ -1,0 +1,32 @@
+#!/usr/bin/make -f
+# The source is the three release tarballs of packaging/dist.sh unpacked into one tree: Sofa, vendor/ (the Rust
+# crates) and bigscreen-ui/ (KDE's TV components). Nothing is downloaded during the build.
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export DPKG_EXPORT_BUILDFLAGS = 1
+include /usr/share/dpkg/default.mk
+
+# Cargo keeps its files inside the build tree and takes Debian's link flags; the debug information stays in the
+# program for dh_strip to move into the -dbgsym package.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export RUSTFLAGS = -Cdebuginfo=2 -Cstrip=none $(addprefix -Clink-arg=,$(LDFLAGS))
+ifneq (,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+export CARGO_BUILD_JOBS = $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+endif
+
+%:
+	dh $@ --buildsystem=cmake+ninja
+
+# Debian has no package of KDE's bigscreen-ui yet, so Sofa builds the copy in bigscreen-ui/ and keeps it under
+# /usr/lib/<machine>/sofa-tv-browser. Once Debian has one: -DSOFA_BIGSCREEN_UI=OFF and a Depends on it.
+override_dh_auto_configure:
+	dh_auto_configure -- -DSOFA_CARGO_OFFLINE=ON -DSOFA_BIGSCREEN_UI=ON
+
+# Cargo checks every file of a vendored crate against the crate's checksums, also the ones dh_clean takes for
+# leftovers of an editor or of patch.
+override_dh_clean:
+	dh_clean --exclude=.orig --exclude=.rej --exclude=.bak --exclude=.swp --exclude=~
+
+# What each vendored crate's licence is, for /usr/share/doc.
+execute_after_dh_auto_build:
+	sh packaging/crate-licenses.sh vendor > debian/crate-licenses.txt
