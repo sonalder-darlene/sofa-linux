@@ -51,6 +51,8 @@ BigscreenUI.Dialog {
         const problem = answerHandler ? answerHandler(value) : "";
         if (problem) {
             error = problem;
+            // The field keeps the focus: the problem is said to a screen reader.
+            field.Accessible.announce(problem);
             field.forceActiveFocus();
             return;
         }
@@ -91,6 +93,7 @@ BigscreenUI.Dialog {
                               : textDialog.address ? (Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
                                                    : Qt.ImhNone
             Accessible.name: textDialog.title
+            Accessible.description: textDialog.message
             onAccepted: textDialog.answer(text)
             KeyNavigation.down: textDialog.footer
         }

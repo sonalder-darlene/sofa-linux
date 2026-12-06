@@ -16,14 +16,17 @@ BigscreenUI.Dialog {
     property var options: []
     // The answer focused first.
     property int initialIndex: 0
+    // The answer that is chosen now (a setting's value), marked as selected for a screen reader; -1 for none.
+    property int chosenIndex: -1
     // Called with the chosen answer's value; replaced each time the dialog is asked.
     property var choiceHandler: null
     property bool picked: false
 
     signal cancelled()
 
-    // Asks `title` with `options`; `choice(value)` runs when one is picked.
-    function ask(title, message, options, choice, initial) {
+    // Asks `title` with `options`; `choice(value)` runs when one is picked. With `chosen`, the answer first in focus
+    // is the one chosen now (a setting's value).
+    function ask(title, message, options, choice, initial, chosen) {
         dialog.title = title;
         dialog.message = message || "";
         dialog.options = options;
@@ -33,6 +36,9 @@ BigscreenUI.Dialog {
             first++;
         }
         dialog.initialIndex = first < options.length ? first : 0;
+        dialog.chosenIndex = chosen === true ? dialog.initialIndex : -1;
+        // Before it opens, so the answer in focus first is the only one a screen reader hears.
+        list.currentIndex = dialog.initialIndex;
         open();
     }
 
@@ -87,6 +93,8 @@ BigscreenUI.Dialog {
             preferredHighlightBegin: Kirigami.Units.gridUnit * 2
             preferredHighlightEnd: height - Kirigami.Units.gridUnit * 2
             Accessible.role: Accessible.List
+            // The line under the question, said with the list when the dialog opens (the dialog itself is no Item).
+            Accessible.description: dialog.message
 
             // Skips answers that can't be picked.
             Keys.onUpPressed: move(-1)
@@ -133,6 +141,8 @@ BigscreenUI.Dialog {
                 descriptionItem.wrapMode: Text.Wrap
                 descriptionItem.maximumLineCount: 3
                 descriptionItem.elide: Text.ElideRight
+                Accessible.selectable: dialog.chosenIndex >= 0
+                Accessible.selected: index === dialog.chosenIndex
                 onActivated: dialog.pick(index)
             }
         }

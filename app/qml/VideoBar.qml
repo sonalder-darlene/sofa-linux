@@ -175,6 +175,7 @@ Item {
     function commit() {
         commitTimer.stop();
         if (scrubbing) {
+            seek.heardAt = target;
             scrubbing = false;
             bar.command("seekTo", target);
         }
@@ -270,7 +271,11 @@ Item {
                 value: bar.scrubbing ? bar.target : bar.position
                 enabled: bar.duration > 0
                 Accessible.name: qsTr("Position in the video")
-                Accessible.description: qsTr("Left and right move through the video, OK goes there at once.")
+                // Where it is, said when the timeline gets the focus and at each step (not every second as it plays).
+                property real heardAt: 0
+                onActiveFocusChanged: if (activeFocus) heardAt = bar.position
+                Accessible.description: !bar.video || bar.duration <= 0 ? ""
+                    : qsTr("%1 of %2").arg(bar.video.timeLabel(bar.scrubbing ? bar.target : heardAt)).arg(bar.video.timeLabel(bar.duration))
                 // A mouse or a touch on the timeline goes there at once.
                 onMoved: {
                     bar.scrubbing = false;

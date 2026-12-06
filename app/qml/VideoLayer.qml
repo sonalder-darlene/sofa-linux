@@ -123,6 +123,9 @@ Item {
         }
         function onFastSign(on) {
             fast.visible = on;
+            if (on) {
+                fast.Accessible.announce(fastLabel.text);
+            }
         }
         function onHoldWatched() {
             holdTimer.restart();

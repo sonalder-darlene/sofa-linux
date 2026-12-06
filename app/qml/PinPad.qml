@@ -97,6 +97,9 @@ FocusScope {
     function say(text, error) {
         status = text;
         statusIsError = error;
+        if (text !== "") {
+            Accessible.announce(text);
+        }
     }
 
     function turn(by) {
@@ -261,6 +264,7 @@ FocusScope {
         border.color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
         Accessible.role: Accessible.Dialog
         Accessible.name: titleLabel.text
+        Accessible.description: introLabel.text
 
         ColumnLayout {
             id: column
@@ -294,6 +298,7 @@ FocusScope {
                 Accessible.role: Accessible.Heading
             }
             BigscreenUI.Label {
+                id: introLabel
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 30
                 horizontalAlignment: Text.AlignHCenter
@@ -338,8 +343,9 @@ FocusScope {
                         // know what is set.
                         Accessible.role: Accessible.SpinBox
                         Accessible.name: qsTr("Digit %1 of 4").arg(index + 1)
-                        Accessible.description: current ? String(value) : ""
-                        Accessible.focused: current
+                        Accessible.description: String(value)
+                        // The wheel in use has the focus, so a screen reader follows it; the keys go on to the pad.
+                        focus: current
 
                         Behavior on scale {
                             NumberAnimation { duration: Kirigami.Units.shortDuration }

@@ -975,6 +975,8 @@ T.ApplicationWindow {
     function notify(text) {
         // Long enough to read from the sofa: longer for more words.
         toast.timeout = Core.noticeMs(text);
+        // Said to a screen reader too: a notice never takes the focus.
+        speaker.say(text);
         if (videoLayer.active) {
             videoLayer.notice(text);
         } else {
@@ -1689,6 +1691,14 @@ T.ApplicationWindow {
     PinPad {
         id: pinPad
         anchors.fill: parent
+    }
+
+    // Says a notice to a screen reader (an announcement: it is read without moving the focus).
+    Item {
+        id: speaker
+        function say(text) {
+            Accessible.announce(text);
+        }
     }
 
     // Short notices ("Bookmarked", "Pop-up blocked"), over everything but the dialogs.
