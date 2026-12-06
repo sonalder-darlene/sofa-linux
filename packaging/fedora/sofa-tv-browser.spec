@@ -81,8 +81,9 @@ from the couch with a TV remote, a game pad or a keyboard. On its own
 screens the arrows move the focus; on a page they move a pointer.
 
 It has a start page with your sites, tabs, bookmarks in folders, history and
-private browsing, and blocks ads, trackers, pop-ups and pop-unders from the
-start. Pages get no camera, microphone, location or notifications.
+private browsing, and blocks ads, trackers and windows that pop up over or
+under the page, from the start. Pages get no camera, microphone, location
+or notifications.
 
 Sofa uses the system's web engine (Qt WebEngine) and keeps everything on
 this computer: no account and no servers of its own.
