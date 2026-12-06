@@ -20,6 +20,8 @@ BigscreenUI.Dialog {
     property bool address: false
     // A password: shown as dots, no suggestions.
     property bool secret: false
+    // A password shown while it is typed (a typo made with a remote would lock a file for good): no suggestions.
+    property bool visiblePassword: false
     property var answerHandler: null
     property bool answered: false
 
@@ -35,6 +37,8 @@ BigscreenUI.Dialog {
         field.text = options.text || "";
         address = options.address === true;
         secret = options.secret === true;
+        visiblePassword = options.visiblePassword === true;
+        field.maximumLength = options.maxLength || 32767;
         extraText = options.extraText || "";
         extraValue = options.extraValue || "";
         saveButton.text = options.saveText || qsTr("Save");
@@ -83,6 +87,7 @@ BigscreenUI.Dialog {
             Layout.fillWidth: true
             echoMode: textDialog.secret ? TextInput.Password : TextInput.Normal
             inputMethodHints: textDialog.secret ? (Qt.ImhHiddenText | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
+                              : textDialog.visiblePassword ? (Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
                               : textDialog.address ? (Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase)
                                                    : Qt.ImhNone
             Accessible.name: textDialog.title

@@ -51,6 +51,7 @@ fn main() {
         "qml/ScrollSign.qml",
         "qml/SearchScreen.qml",
         "qml/SettingsScreen.qml",
+        "qml/SettingsTransfer.qml",
         "qml/SiteBlock.qml",
         "qml/SiteFiltersScreen.qml",
         "qml/SetupScreen.qml",

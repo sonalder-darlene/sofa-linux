@@ -27,6 +27,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "speedFactor"]
         fn speed_factor(&self, value: &QString) -> f64;
+        /// Reads the sites again from their file (a restored backup wrote it).
+        #[qinvokable]
+        fn reload(self: Pin<&mut Self>);
     }
 }
 
@@ -70,5 +73,9 @@ impl qobject::PointerSites {
 
     fn speed_factor(&self, value: &QString) -> f64 {
         pointer_sites::speed_factor(&String::from(value))
+    }
+
+    fn reload(self: Pin<&mut Self>) {
+        self.rust_mut().sites = PointerSitesRust::default().sites;
     }
 }

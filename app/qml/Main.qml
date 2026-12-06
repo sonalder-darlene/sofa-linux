@@ -1540,6 +1540,7 @@ T.ApplicationWindow {
         pinPad: pinPad
         onPageLookChanged: root.readPageLook()
         onClearRequested: root.clearBrowsingData()
+        onRestored: root.pointerRevision++
         onNotify: text => root.notify(text)
         onChooseEngine: {
             root.openScreen("setup");

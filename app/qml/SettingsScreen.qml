@@ -37,6 +37,8 @@ BigscreenUI.ScrollablePage {
     signal pageLookChanged()
     // Clear browsing data now was confirmed.
     signal clearRequested()
+    // A settings backup was restored.
+    signal restored()
 
     title: qsTr("Settings")
     background: BigscreenUI.AmbientBackground {}
@@ -551,6 +553,28 @@ BigscreenUI.ScrollablePage {
                 screen.askClearNow();
             }
         }
+        BigscreenUI.ButtonDelegate {
+            id: exportRow
+            Layout.fillWidth: true
+            icon.name: "document-export"
+            text: qsTr("Export settings")
+            description: qsTr("Saves your settings, filter lists, allowed sites, Quick access, bookmarks and web apps in a file, for another computer or after a reinstall")
+            onClicked: {
+                screen.lastRow = exportRow;
+                transfer.exportSettings();
+            }
+        }
+        BigscreenUI.ButtonDelegate {
+            id: importRow
+            Layout.fillWidth: true
+            icon.name: "document-import"
+            text: qsTr("Import settings")
+            description: qsTr("From a file Sofa saved, on this computer or another one")
+            onClicked: {
+                screen.lastRow = importRow;
+                transfer.importSettings();
+            }
+        }
         SettingsRow {
             id: supportRow
             icon.name: "emblem-favorite"
@@ -590,6 +614,19 @@ BigscreenUI.ScrollablePage {
     TextDialog {
         id: text
         onClosed: if (screen.visible && !choice.visible) screen.lastRow.forceActiveFocus()
+    }
+
+    // Export settings and Import settings.
+    SettingsTransfer {
+        id: transfer
+        host: screen
+        onSay: words => screen.say(words)
+        onRestored: {
+            screen.revision++;
+            pageSwitches.refresh();
+            screen.pageLookChanged();
+            screen.restored();
+        }
     }
 
     // The licence and the third-party notices, from About.
