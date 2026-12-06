@@ -1279,6 +1279,7 @@ T.ApplicationWindow {
         focus: visible
         guard: root.withPin
         onOpenUrl: url => root.openInCurrent(url)
+        onSay: words => root.notify(words)
         onBack: root.screenBack()
     }
 

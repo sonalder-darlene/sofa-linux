@@ -15,7 +15,8 @@ in a new code base made for Linux.
 - **Tabs**, up to ten, in Sofa's menu. A tab out of sight is frozen, so it can't play or open anything; past the few
   your computer's memory keeps ready, and after ten minutes out of sight, it is unloaded and comes back with its
   history when you choose it. Your tabs are there again the next time Sofa starts.
-- **Bookmarks in folders**, with import and export as the bookmarks file every desktop browser reads and writes.
+- **Bookmarks in folders**, with import and export as the bookmarks file every desktop browser reads and writes. The
+  file to import can be picked from a folder or fetched from a web address.
 - **History**, by day, kept on this computer only.
 - **Private browsing** in a session of its own: nothing goes to History, and its cookies and site data are gone when
   you leave it.

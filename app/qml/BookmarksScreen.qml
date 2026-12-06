@@ -27,6 +27,8 @@ BigscreenUI.Page {
 
     signal openUrl(string url)
     signal back()
+    // Something to say in passing (a toast).
+    signal say(string words)
 
     function start(id) {
         trail = [];
@@ -225,9 +227,28 @@ BigscreenUI.Page {
         const files = JSON.parse(Library.downloadedFiles());
         const options = files.map(f => ({ text: f.name, detail: qsTr("In your Downloads folder"), value: f.path }));
         options.push({ text: qsTr("Choose a file…"), value: "" });
+        options.push({ text: qsTr("From a web address"), value: "address" });
         choice.ask(qsTr("Import bookmarks"),
                    qsTr("Export your bookmarks from the other browser as an HTML file, then pick it here. Bookmarks already in Sofa are kept as they are."),
-                   options, path => path === "" ? fileDialog.open() : importNow(path));
+                   options, path => path === "" ? fileDialog.open() : path === "address" ? Qt.callLater(askImportAddress) : importNow(path));
+    }
+
+    // A bookmarks file at a web address: where a file dialog is hard to use from the couch, or the file is on
+    // another computer.
+    function askImportAddress() {
+        text.ask({
+            title: qsTr("From a web address"),
+            message: qsTr("The address of a bookmarks file, the HTML file a browser saves when it exports bookmarks. Bookmarks you already have stay as they are."),
+            text: "https://",
+            saveText: qsTr("Import"),
+            address: true
+        }, typed => {
+            const problem = fetcher.start(typed);
+            if (problem === "") {
+                screen.say(qsTr("Getting the file…"));
+            }
+            return problem;
+        });
     }
 
     function importNow(path) {
@@ -401,6 +422,23 @@ BigscreenUI.Page {
     TextDialog {
         id: text
         onClosed: if (screen.visible && !choice.visible) (screen.rows.length > 0 ? list : newFolderButton).forceActiveFocus()
+    }
+
+    BookmarkFetch {
+        id: fetcher
+        // Told only while this screen is still the one in front, like any answer to a question asked here.
+        onFetched: path => {
+            if (screen.visible) {
+                screen.importNow(path);
+            }
+            release();
+        }
+        onFailed: (why, tooLarge) => {
+            if (screen.visible) {
+                choice.tell(qsTr("Nothing imported"), tooLarge ? qsTr("This file is too large to be a bookmarks file.")
+                                                             : qsTr("Couldn't get the file. %1").arg(why));
+            }
+        }
     }
 
     FileDialog {

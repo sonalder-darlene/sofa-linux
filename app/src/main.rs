@@ -2,6 +2,7 @@
 
 mod arrange_object;
 mod backdrop_object;
+mod bookmark_fetch_object;
 mod browsing_data;
 mod core_object;
 mod dns_object;

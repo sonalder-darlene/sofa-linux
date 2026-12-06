@@ -66,6 +66,7 @@ fn main() {
             "src/page_rules_object.rs",
             "src/fetch.rs",
             "src/filters_object.rs",
+            "src/bookmark_fetch_object.rs",
         ])
         .cpp_file("cpp/sofa/host.h")
         .cpp_file("cpp/sofa/host.cpp")
