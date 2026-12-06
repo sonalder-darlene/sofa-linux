@@ -83,10 +83,14 @@ Sofa is a web browser for the TV, made for KDE Plasma Bigscreen and driven
 from the couch with a TV remote, a game pad or a keyboard. On its own
 screens the arrows move the focus; on a page they move a pointer.
 
-It has a start page with your sites, tabs, bookmarks in folders, history and
-private browsing, and blocks ads, trackers and windows that pop up over or
-under the page, from the start. Pages get no camera, microphone, location
-or notifications.
+It has a start page with your sites, tabs, bookmarks in folders, history
+and private browsing, and blocks ads, trackers and windows that pop up over
+or under the page, from the start. Site filters keep kinds of sites, or the
+ones you list, away, and a parental PIN guards them. A page's video is
+played with the remote and continues where it stopped. A site can be added
+as a web app, in a window of its own with its own launcher. Pages get no
+camera, microphone, location or notifications, and DNS over HTTPS can be
+chosen. Settings can be saved to a file, with a password, and read back.
 
 Sofa uses the system's web engine (Qt WebEngine) and keeps everything on
 this computer: no account and no servers of its own.

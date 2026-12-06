@@ -18,7 +18,12 @@
       <li>A start page with your sites, the ones you visit most and your bookmarks</li>
       <li>Tabs, bookmarks in folders, history and private browsing</li>
       <li>Ads, trackers, pop-ups and pop-unders blocked from the start</li>
-      <li>Private by default: pages get no camera, microphone, location or notifications</li>
+      <li>Site filters by kind of site or by your own lists, and a parental PIN</li>
+      <li>A page's video played with the remote, continued where it stopped, or played in another app</li>
+      <li>Web apps: a site in a window of its own, with its own launcher and sign-ins</li>
+      <li>Private by default: pages get no camera, microphone, location or notifications; DNS over HTTPS if you
+        choose it</li>
+      <li>Settings saved to a file, with a password if you like, and read back</li>
     </ul>
     <p>
       Sofa uses the web engine of your system (Qt WebEngine), which your distribution keeps up to date, and keeps

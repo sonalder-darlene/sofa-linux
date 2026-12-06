@@ -102,29 +102,43 @@ Each folder is readable by its user alone.
 .TP
 .I $XDG_CONFIG_HOME/@SOFA_APP_ID@/
 Settings
-.RI ( settings.conf )
-and the choices made per site.
+.RI ( settings.conf ),
+the parental PIN, kept as a hash
+.RI ( pin.conf ),
+and the choices made per site: where ad blocking is off, the sites let through Site filters, and the sites driven
+with the arrow keys.
 Default:
 .IR ~/.config .
 .TP
 .I $XDG_DATA_HOME/@SOFA_APP_ID@/
 Bookmarks and history
 .RI ( library.db ),
-and the web engine's profile: cookies and the data sites keep.
+the web engine's profiles (cookies and the data sites keep; each web app has its own),
+the filter lists
+.RI ( filters/ ),
+the web apps and their icons
+.RI ( apps/ ),
+the list of downloads and the start page picture.
 Default:
 .IR ~/.local/share .
 .TP
 .I $XDG_STATE_HOME/@SOFA_APP_ID@/
 The open tabs, so they are there again at the next start
-.RI ( session.conf ).
+.RI ( session.conf ),
+and where videos were stopped, to continue from there.
 Default:
 .IR ~/.local/state .
 .TP
 .I $XDG_CACHE_HOME/@SOFA_APP_ID@/
-The web engine's cache.
+The web engine's cache and the files Sofa fetches for itself.
 It can be deleted at any time.
 Default:
 .IR ~/.cache .
+.TP
+.I $XDG_DATA_HOME/applications/@SOFA_APP_ID@.*.desktop
+The launcher of each web app, so it shows in the applications menu.
+.PP
+Export settings in Settings writes a backup file into the Downloads folder.
 .SH NOTES
 Sofa answers on the session bus under the name
 .B @SOFA_APP_ID@

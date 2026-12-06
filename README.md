@@ -42,9 +42,19 @@ in a new code base made for Linux.
   behind a window it just opened. Pop-unders that ride on a press on a picture link are stopped too. A blocked pop-up
   or redirect can be opened once from Sofa's menu (Allow once) for 30 seconds. Windows open in the same tab: only
   you open tabs.
-- Pages get no camera, microphone, location or notifications.
-
-Site filters and Sofa's own video player come next.
+- Pages get no camera, microphone, location or notifications. Cookies, third-party cookies, JavaScript and autoplay
+  can be switched off in Settings, and Settings → DNS sends name lookups over DNS over HTTPS to a provider you choose.
+- **Site filters** (Settings): adult sites, gambling, unsafe sites and drugs, each switched on its own, and lists of
+  your own. A blocked site shows a block screen; letting it through asks for the parental PIN when one is set.
+- **A parental PIN** in front of Settings and of the changes a child shouldn't make.
+- **Videos with the remote:** a page's video in full screen gets a bar for the remote and the media keys; Watch plays
+  the page's video in full screen, Continue from starts where you stopped, Play in… sends it to another app, and
+  downloads go to a Downloads screen.
+- **Web apps** (Add as app in Sofa's menu): a site in a window of its own, with its own cookies and sign-ins, a
+  launcher in the applications menu and a place in the start page's Apps row.
+- **Export settings and Import settings:** your settings, Quick access, bookmarks and web apps in one file, with a
+  password if you like.
+- Find in page, text size, dark web pages, and screens that the Orca screen reader reads.
 
 ## Install
 
@@ -163,7 +173,7 @@ Rust crates so the build needs no network. It isn't on Flathub yet.
 - **QML on KDE's [bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui)** for the screens (the components
   Plasma Bigscreen's own apps are made of), so Sofa looks and behaves like the rest of the TV.
 - **A Rust core** (`core/`) for everything that reads untrusted input (what you type, the addresses pages ask for,
-  bookmarks files, filter lists, and later backups) and everything Sofa keeps (bookmarks, history, tabs,
+  bookmarks files, filter lists, settings backups) and everything Sofa keeps (bookmarks, history, tabs,
   settings). It has no Qt in it and is tested on its own.
 - **[CXX-Qt](https://github.com/KDAB/cxx-qt)** (`app/src/`) joins the two, and a **thin C++ layer**
   (`app/cpp/`) does only what Qt WebEngine needs done in C++: it asks the Rust core about every request and decides
