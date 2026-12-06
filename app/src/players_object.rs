@@ -59,7 +59,7 @@ fn request(answers: &QString) -> Result<Request, players::Refusal> {
 }
 
 /// Starts `words` as a program of its own, with no ties to Sofa's input and output.
-fn start(words: &[String]) -> std::io::Result<()> {
+pub(crate) fn start(words: &[String]) -> std::io::Result<()> {
     let (program, arguments) = words.split_first().ok_or(std::io::ErrorKind::InvalidInput)?;
     let mut child = Command::new(program)
         .args(arguments)

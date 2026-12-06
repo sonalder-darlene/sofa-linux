@@ -26,6 +26,7 @@ pub mod folders;
 pub mod hiding;
 pub mod history_days;
 pub mod library;
+pub mod link_menu;
 pub mod notice;
 pub mod other_apps;
 pub mod page_look;

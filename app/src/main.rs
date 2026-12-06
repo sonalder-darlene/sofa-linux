@@ -12,6 +12,7 @@ mod filters;
 mod filters_object;
 mod install;
 mod library_object;
+mod link_menu_object;
 mod lock_object;
 mod options;
 mod other_apps_object;

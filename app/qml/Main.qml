@@ -1301,34 +1301,19 @@ T.ApplicationWindow {
         });
     }
 
-    function askLink(link, text) {
-        linkMenu.ask(text && text.trim() !== "" ? text.trim() : link, link, [
-            { text: qsTr("Open in new tab"), value: "tab" },
-            { text: qsTr("Open"), value: "open" },
-            { text: Library.isBookmarked(link) ? qsTr("Remove bookmark") : qsTr("Bookmark link"), value: "bookmark" },
-            { text: qsTr("Download link"), value: "download" }
-        ], value => {
-            if (value === "tab") {
-                openInNewTab(link);
-            } else if (value === "open") {
-                openInCurrent(link);
-            } else if (value === "download") {
-                // Nothing is downloaded from a site Site filters block.
-                const siteBlocked = SiteFilters.listed(link);
-                if (siteBlocked !== "") {
-                    const why = JSON.parse(siteBlocked);
-                    notify(qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(why.list));
-                    return;
-                }
-                // The link the menu was opened on, saved instead of opened.
-                if (currentView) {
-                    currentView.triggerWebAction(WebEngineView.DownloadLinkToDisk);
-                }
-            } else {
-                const now = Library.toggleBookmark(text && text.trim() !== "" ? text.trim() : link, link);
-                notify(now ? qsTr("Bookmarked") : qsTr("Bookmark removed"));
-            }
-        });
+    // The link and picture menu (LinkActions) for a press that found `link` and `image` (either may be "").
+    function linkMenuOffers(link, image) {
+        return linkActions.offers(link, image);
+    }
+
+    function askLink(link, text, image) {
+        linkActions.ask(link, text, image || "");
+    }
+
+    LinkActions {
+        id: linkActions
+        main: root
+        dialog: linkMenu
     }
 
     StartPage {

@@ -425,14 +425,15 @@ WebEngineView {
         }
     }
 
-    // A link held with OK (or right-clicked): Sofa's link menu instead of the engine's.
+    // A link or picture held with OK (or right-clicked): Sofa's link and picture menu instead of the engine's.
     onContextMenuRequested: request => {
         request.accepted = true;
         const link = request.linkUrl.toString();
-        const found = link !== "" && Session.isWebUrl(link);
+        const image = request.mediaType === ContextMenuRequest.MediaTypeImage ? request.mediaUrl.toString() : "";
+        const found = main.linkMenuOffers(link, image);
         main.pointerView.answered(found);
         if (found) {
-            main.askLink(link, request.linkText);
+            main.askLink(link, request.linkText, image);
         }
     }
 

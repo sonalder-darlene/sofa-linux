@@ -180,7 +180,7 @@ BigscreenUI.ScrollablePage {
     function askPin() {
         if (!Lock.active) {
             choice.ask(qsTr("Parental PIN"),
-                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• lets a site through Site filters\n• turns private browsing on\n• deletes History\n• imports bookmarks\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
+                       qsTr("Sofa will ask for a 4-digit PIN before anyone:\n\n• opens Settings\n• turns ad blocking off, for every site or for one\n• lets a site through Site filters\n• turns private browsing on\n• deletes History\n• imports bookmarks\n• sets a picture from a page as the start page background\n\nIt can't stop anyone from using another app, changing this computer's settings or removing Sofa.\n\nForgot the PIN? The only way back is deleting the file %1 on this computer.").arg(Lock.filePath()),
                        [{ text: qsTr("Choose a PIN"), value: true }],
                        () => pinPad.choose(ok => {
                            pinRow.forceActiveFocus();
@@ -472,7 +472,7 @@ BigscreenUI.ScrollablePage {
             id: pinRow
             icon.name: "object-locked"
             text: qsTr("Parental PIN")
-            description: qsTr("Asks for a PIN before Settings open, blocking is turned off, private browsing starts, History is deleted or bookmarks are imported")
+            description: qsTr("Asks for a PIN before Settings open, blocking is turned off, private browsing starts, History is deleted, bookmarks are imported or a page's picture becomes the start page background")
             value: Lock.active ? qsTr("On") : ""
             onClicked: {
                 screen.lastRow = pinRow;
