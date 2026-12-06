@@ -965,6 +965,35 @@ T.ApplicationWindow {
         });
     }
 
+    // A page whose certificate can't be trusted. Only the page itself is asked about, and only where going on is
+    // possible at all: a frame, a picture or a script with such a certificate is dropped without a word, and so is
+    // a page nobody is looking at. "Back to safety" also leaves the page; Back on the remote only says no.
+    function askCertificate(view, error) {
+        if (!error.isMainFrame || !error.overridable || !view.visible || pageAnswer) {
+            error.rejectCertificate();
+            return;
+        }
+        error.defer();
+        pageAnswerView = view;
+        pageAnswer = ok => {
+            if (ok) {
+                error.acceptCertificate();
+            } else {
+                error.rejectCertificate();
+            }
+        };
+        pageChoice.ask(qsTr("Your connection is not private"),
+                       qsTr("The security certificate of %1 can't be trusted. Someone may be trying to steal your information.")
+                           .arg(Session.label(error.url.toString())),
+                       [{ text: qsTr("Back to safety"), value: false }, { text: qsTr("Proceed (unsafe)"), value: true }],
+                       proceed => {
+            answerPage(proceed, "");
+            if (!proceed && view.canGoBack) {
+                view.goBack();
+            }
+        }, 0);
+    }
+
     // The dialog was answered (or cancelled with Back): the page's question gets its answer once.
     function answerPage(ok, text) {
         const answer = pageAnswer;

@@ -288,6 +288,9 @@ WebEngineView {
     onSelectClientCertificate: selection => selection.selectNone()
     onWebAuthUxRequested: request => request.cancel()
 
+    // A certificate that can't be trusted: asked on the page itself, never passed in silence.
+    onCertificateError: error => main.askCertificate(view, error)
+
     // What a page asks with a dialog (alert, confirm, prompt, sign in) is asked in Sofa's own dialogs, which
     // the remote can answer; the engine's own would stay unseen and unreachable. Choosing a file or a colour
     // is not offered yet.
