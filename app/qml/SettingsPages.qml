@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The pages Settings opens over itself, one at a time: Menu buttons, Start page, Start page
-// background. Each is made when it is first asked for. Back on a page returns to Settings, on the row that opened it.
+// The pages Settings opens over itself, one at a time: Menu buttons, Start page, Start page background, Support
+// Sofa. Each is made when it is first asked for. Back on a page returns to Settings, on the row that opened it.
 
 import QtQuick
 
@@ -12,7 +12,7 @@ FocusScope {
     property var menuButtons: []
     // The start page's rows and buttons, for Start page: {rows: [{id, icon, label}], buttons: [{id, icon, label}]}.
     property var startThings: ({ rows: [], buttons: [] })
-    // The page in sight: "menu", "home", "background", or "" for none.
+    // The page in sight: "menu", "home", "background", "support", or "" for none.
     property string current: ""
 
     signal back()
@@ -20,7 +20,7 @@ FocusScope {
 
     function show(name) {
         current = name;
-        const loader = ({ menu: menuPage, home: homePage, background: backgroundPage })[name];
+        const loader = ({ menu: menuPage, home: homePage, background: backgroundPage, support: supportPage })[name];
         if (loader) {
             loader.active = true;
             loader.item.start();
@@ -62,6 +62,17 @@ FocusScope {
         sourceComponent: BackgroundPage {
             onBack: pages.back()
             onNotify: text => pages.notify(text)
+        }
+    }
+
+    Loader {
+        id: supportPage
+        anchors.fill: parent
+        active: false
+        visible: pages.current === "support"
+        focus: visible
+        sourceComponent: SupportPage {
+            onBack: pages.back()
         }
     }
 }

@@ -295,6 +295,16 @@ BigscreenUI.ScrollablePage {
                 screen.askHistory();
             }
         }
+        SettingsRow {
+            id: supportRow
+            icon.name: "emblem-favorite"
+            text: qsTr("Support Sofa")
+            description: qsTr("Donate with Bitcoin, Lightning, Monero, Zcash or Ethereum")
+            onClicked: {
+                screen.lastRow = supportRow;
+                screen.pageRequested("support");
+            }
+        }
         BigscreenUI.ButtonDelegate {
             id: aboutRow
             Layout.fillWidth: true

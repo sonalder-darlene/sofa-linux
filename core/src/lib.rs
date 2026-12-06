@@ -15,6 +15,7 @@ pub mod bookmark_file;
 pub mod dns;
 pub mod dns_message;
 pub mod dns_providers;
+pub mod donations;
 pub mod engine_age;
 pub mod folders;
 pub mod history_days;

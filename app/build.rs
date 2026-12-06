@@ -24,6 +24,7 @@ fn main() {
         "qml/SettingsRow.qml",
         "qml/StartBackground.qml",
         "qml/StartLayoutPage.qml",
+        "qml/SupportPage.qml",
         "qml/Check.qml",
         "qml/DnsScreen.qml",
         "qml/BookmarksScreen.qml",

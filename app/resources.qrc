@@ -2,5 +2,10 @@
 <RCC version="1.0">
   <qresource prefix="/sofa">
     <file alias="icon.svg">../data/icon.svg</file>
+    <file alias="donate/btc.png">../data/donate/btc.png</file>
+    <file alias="donate/lightning.png">../data/donate/lightning.png</file>
+    <file alias="donate/xmr.png">../data/donate/xmr.png</file>
+    <file alias="donate/zec.png">../data/donate/zec.png</file>
+    <file alias="donate/eth.png">../data/donate/eth.png</file>
   </qresource>
 </RCC>
