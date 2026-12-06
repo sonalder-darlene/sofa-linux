@@ -68,6 +68,10 @@ BigscreenUI.Dialog {
     }
     onClosed: {
         Qt.inputMethod.hide();
+        // A password typed here isn't kept in the hidden field until the next question.
+        if (secret || visiblePassword) {
+            field.clear();
+        }
         if (!answered) {
             cancelled();
         }

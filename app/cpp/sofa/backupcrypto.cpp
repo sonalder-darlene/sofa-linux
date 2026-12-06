@@ -53,12 +53,17 @@ rust::Vec<std::uint8_t> backupRandom(std::size_t count)
 rust::Vec<std::uint8_t> backupKey(rust::Str password, rust::Slice<const std::uint8_t> salt, std::uint32_t iterations)
 {
     rust::Vec<std::uint8_t> key;
-    // The same password typed on another keyboard can arrive as other code points: NFC makes them one.
-    QByteArray bytes =
-        QString::fromUtf8(password.data(), qsizetype(password.size())).normalized(QString::NormalizationForm_C).toUtf8();
+    // Checked before any copy of the password is made, so no way out leaves one behind.
     if (iterations == 0 || iterations > std::uint32_t(INT_MAX) || salt.size() > std::size_t(INT_MAX)) {
         return key;
     }
+    // The same password typed on another keyboard can arrive as other code points: NFC makes them one. Each copy is
+    // overwritten once it has been used (`fill` writes in place once a copy is no longer shared).
+    QString text = QString::fromUtf8(password.data(), qsizetype(password.size()));
+    QString normal = text.normalized(QString::NormalizationForm_C);
+    text.fill(QChar(u'\0'));
+    QByteArray bytes = normal.toUtf8();
+    normal.fill(QChar(u'\0'));
     unsigned char out[KEY_BYTES];
     const int done = PKCS5_PBKDF2_HMAC(bytes.constData(), int(bytes.size()), salt.data(), int(salt.size()),
                                        int(iterations), EVP_sha512(), KEY_BYTES, out);
