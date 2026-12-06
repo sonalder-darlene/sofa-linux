@@ -43,7 +43,13 @@ T.ApplicationWindow {
     // Where Back goes from a screen: the screens it was opened from.
     property var screenTrail: []
     property bool menuShown: false
-    property bool pointerOn: true
+    // Whether the arrows drive the pointer on the page in sight: off on the sites where Pointer in the menu turned it
+    // off (the arrows go to the page there).
+    property int pointerRevision: 0
+    readonly property bool pointerOn: pointerHere(currentUrl, pointerRevision)
+    function pointerHere(url, revision) {
+        return !PointerSites.keysToPage(url);
+    }
 
     // Tabs: one side for normal browsing, one for private browsing (as on Android, never side by side).
     property bool privateMode: false
@@ -103,6 +109,14 @@ T.ApplicationWindow {
         property: "remoteKeys"
         value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
                && (root.currentView.isFullScreen || root.pointerOn)
+               && !findBar.activeFocus
+    }
+
+    // Back, Menu and Home stay Sofa's on a site where the arrows go to the page.
+    Binding {
+        target: root.host
+        property: "ownKeys"
+        value: root.screen === "page" && !root.menuShown && !root.dialogOpen && root.currentView !== null
                && !findBar.activeFocus
     }
 
@@ -753,8 +767,13 @@ T.ApplicationWindow {
         case "adblock": toggleAdBlockHere(); break;
         case "allowOnce": allowOnce(); break;
         case "pointer":
-            pointerOn = !pointerOn;
-            notify(pointerOn ? qsTr("Pointer on: the arrows move it") : qsTr("Pointer off: the arrows go to the page"));
+            // For the site in sight, kept until Pointer is pressed there again.
+            if (Session.isWebUrl(currentUrl) && PointerSites.set(currentUrl, pointerOn)) {
+                pointerRevision++;
+                notify(pointerOn ? qsTr("Pointer is back for this site")
+                                 : qsTr("Keys now go straight to this site. Use the menu to bring the pointer back."));
+                closeMenu();
+            }
             break;
         case "zoomOut": if (view) view.zoomFactor = Math.max(0.25, Math.round((view.zoomFactor - 0.1) * 10) / 10); break;
         case "zoomIn": if (view) view.zoomFactor = Math.min(5, Math.round((view.zoomFactor + 0.1) * 10) / 10); break;

@@ -14,6 +14,7 @@
 // this one is in use, the window hides the system's pointer (Main.qml), so only one shows.
 
 import QtQuick
+import Sofa
 
 Item {
     id: pointer
@@ -33,7 +34,9 @@ Item {
     signal hold(real x, real y)
 
     readonly property real unit: Math.max(width, 1) / 1920
-    readonly property real maxSpeed: width / 25
+    // Settings' Pointer speed, as a factor of the normal speed; read again at each press of an arrow.
+    property real speed: 1
+    readonly property real maxSpeed: width / 25 * speed
     readonly property real edge: width / 15
     readonly property int hideAfter: 5000
     readonly property int holdFor: 1000
@@ -142,6 +145,7 @@ Item {
         }
         if (pressed) {
             driving = true;
+            speed = PointerSites.speedFactor(Session.value("cursor_speed"));
             if (dx !== 0) dirX = dx;
             if (dy !== 0) dirY = dy;
             poke();
@@ -228,7 +232,7 @@ Item {
     function step(dt) {
         dt = Math.max(1, Math.min(dt, 50));
         const f = dt / 16.67;
-        const accel = 0.05 * unit * dt;
+        const accel = 0.05 * unit * speed * dt;
         velX = dirX === 0 ? 0 : Math.max(-maxSpeed, Math.min(maxSpeed, velX + dirX * accel));
         velY = dirY === 0 ? 0 : Math.max(-maxSpeed, Math.min(maxSpeed, velY + dirY * accel));
         const sx = velX * f;

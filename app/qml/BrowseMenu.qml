@@ -361,8 +361,10 @@ FocusScope {
                 MenuButton {
                     objectName: "pointer"
                     slotLabel: qsTr("Pointer")
-                    icon.name: "input-mouse"
-                    text: menu.pointerOn ? qsTr("Pointer: on") : qsTr("Pointer: off")
+                    slotIcon: "input-mouse"
+                    icon.name: menu.pointerOn ? "input-mouse" : "input-keyboard"
+                    text: menu.pointerOn ? qsTr("Pointer: on here") : qsTr("D-pad keys: on here")
+                    available: menu.webPage
                     checked: menu.pointerOn
                 }
                 MenuButton {

@@ -19,6 +19,7 @@ mod other_apps_object;
 mod page_rules_object;
 mod paths;
 mod players_object;
+mod pointer_object;
 mod popup_object;
 mod reply;
 mod resume_object;

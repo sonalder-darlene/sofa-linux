@@ -162,6 +162,21 @@ BigscreenUI.ScrollablePage {
         }, Math.max(0, sizes.findIndex(s => s.value === textZoom)));
     }
 
+    readonly property var pointerSpeeds: [
+        { text: qsTr("Slow"), value: "1" },
+        { text: qsTr("Normal"), value: "2" },
+        { text: qsTr("Fast"), value: "3" }
+    ]
+    readonly property string pointerSpeed: setting("cursor_speed", revision)
+    readonly property string pointerSpeedName: (pointerSpeeds.find(s => s.value === pointerSpeed) || pointerSpeeds[1]).text
+
+    function askPointerSpeed() {
+        choice.ask(qsTr("Pointer speed"), "", pointerSpeeds, value => {
+            Session.setValue("cursor_speed", value);
+            revision++;
+        }, Math.max(0, pointerSpeeds.findIndex(s => s.value === pointerSpeed)));
+    }
+
     readonly property bool clearOnExit: setting("clear_on_exit", revision) === "true"
 
     function askClearNow() {
@@ -380,6 +395,16 @@ BigscreenUI.ScrollablePage {
                 Session.setValue("dark_pages", checked ? "true" : "false");
                 screen.revision++;
                 screen.pageLookChanged();
+            }
+        }
+        SettingsRow {
+            id: pointerSpeedRow
+            icon.name: "input-mouse"
+            text: qsTr("Pointer speed")
+            value: screen.pointerSpeedName
+            onClicked: {
+                screen.lastRow = pointerSpeedRow;
+                screen.askPointerSpeed();
             }
         }
         BigscreenUI.SwitchDelegate {

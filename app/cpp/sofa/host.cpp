@@ -55,6 +55,13 @@ bool isRemoteKey(int key)
     }
 }
 
+// The keys that stay Sofa's while the arrows and OK go to the page.
+bool isOwnKey(int key)
+{
+    return key == Qt::Key_Escape || key == Qt::Key_Back || key == Qt::Key_Menu || key == Qt::Key_HomePage
+        || key == Qt::Key_Forward;
+}
+
 bool isMediaKey(int key)
 {
     switch (key) {
@@ -131,6 +138,15 @@ void Host::setRemoteKeys(bool on)
     }
     m_remoteKeys = on;
     Q_EMIT remoteKeysChanged();
+}
+
+void Host::setOwnKeys(bool on)
+{
+    if (on == m_ownKeys) {
+        return;
+    }
+    m_ownKeys = on;
+    Q_EMIT ownKeysChanged();
 }
 
 void Host::setTyping(bool on)
@@ -468,7 +484,8 @@ bool Host::eventFilter(QObject *watched, QEvent *event)
             }
         }
     }
-    if (!remote || !keyEvent) {
+    const bool ownOnly = !remote && m_ownKeys && m_popups.isEmpty();
+    if ((!remote && !ownOnly) || !keyEvent) {
         return QObject::eventFilter(watched, event);
     }
     // A key press passes through here once per object it is sent to (the window, then the item in focus); only the
@@ -478,7 +495,7 @@ bool Host::eventFilter(QObject *watched, QEvent *event)
     }
     auto *key = static_cast<QKeyEvent *>(event);
     // With Ctrl, Alt or Meta held a key is a keyboard shortcut (Alt+Left: back a page), not the remote's.
-    if (!isRemoteKey(key->key())
+    if (!isRemoteKey(key->key()) || (ownOnly && !isOwnKey(key->key()))
         || (key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
         return QObject::eventFilter(watched, event);
     }

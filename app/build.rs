@@ -74,6 +74,7 @@ fn main() {
             "src/link_menu_object.rs",
             "src/lock_object.rs",
             "src/players_object.rs",
+            "src/pointer_object.rs",
             "src/resume_object.rs",
             "src/downloads_object.rs",
             "src/session_object.rs",

@@ -15,6 +15,7 @@ use crate::dns;
 use crate::history_days;
 use crate::page_look;
 use crate::players;
+use crate::pointer_sites;
 use crate::start::{self, Choice};
 
 /// The keys Settings keeps, with their defaults. The names match Sofa on Android, so a settings backup reads the same.
@@ -64,6 +65,8 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("video_player", ""),
     // Videos in full screen go to that player by themselves.
     ("force_external_player", "false"),
+    // The pointer's speed: 1 slow, 2 normal, 3 fast (crate::pointer_sites).
+    ("cursor_speed", "2"),
 ];
 
 /// The keys the session file keeps: browsing state, never part of a settings backup.
@@ -214,6 +217,7 @@ fn check(key: &str, value: &str) -> Option<String> {
         | "force_external_player" => matches!(v, "true" | "false").then(|| v.to_owned()),
         // A service this Sofa doesn't know, or a kind of address it can't use, is not kept.
         "dns_main" | "dns_fallback" => (dns::Choice::from_stored(v).stored() == v).then(|| v.to_owned()),
+        "cursor_speed" => pointer_sites::is_speed(v).then(|| v.to_owned()),
         "history_days" => v.parse::<i32>().ok().filter(|d| history_days::CHOICES.contains(d)).map(|d| d.to_string()),
         "video_player" => (v.is_empty() || v == players::ASK || players::KNOWN.contains(&v)).then(|| v.to_owned()),
         "open_at_start" => Some(Choice::from_id(v).id().to_owned()),

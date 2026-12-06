@@ -28,6 +28,9 @@ class Host final : public QObject
     // While true, the remote's keys (arrows, OK, Back, Menu, Home, page and channel keys) go to remoteKey() instead
     // of the item in focus: the page in front never sees them, so the pointer can use them.
     Q_PROPERTY(bool remoteKeys READ remoteKeys WRITE setRemoteKeys NOTIFY remoteKeysChanged)
+    // While true and remoteKeys is off (the arrows and OK go to the page), Back, Menu, Home and Forward still go to
+    // remoteKey(), so Sofa's menu stays in reach.
+    Q_PROPERTY(bool ownKeys READ ownKeys WRITE setOwnKeys NOTIFY ownKeysChanged)
     // While true (the user is typing in a page's field), Return and Enter from a keyboard reach the page, so a
     // search form can be sent. The remote's OK (Select) always stays with the pointer.
     Q_PROPERTY(bool typing READ typing WRITE setTyping NOTIFY typingChanged)
@@ -50,6 +53,8 @@ public:
 
     bool remoteKeys() const { return m_remoteKeys; }
     void setRemoteKeys(bool on);
+    bool ownKeys() const { return m_ownKeys; }
+    void setOwnKeys(bool on);
     bool typing() const { return m_typing; }
     void setTyping(bool on);
     bool windowShown() const { return m_windowShown; }
@@ -92,10 +97,11 @@ public:
 
 Q_SIGNALS:
     void remoteKeysChanged();
+    void ownKeysChanged();
     void typingChanged();
     // Another launch asked this Sofa to open `url` ("" to come to the front).
     void openRequested(const QString &url);
-    // A remote key while remoteKeys is on; `key` is the Qt::Key, `pressed` false on release. Repeats are left out:
+    // A remote key while remoteKeys (or ownKeys, for its keys) is on; `key` is the Qt::Key, `pressed` false on release. Repeats are left out:
     // the pointer runs on its own clock between press and release.
     void remoteKey(int key, bool pressed);
     // A real pointer was used over the window (a mouse, a touchpad, a pad's stick that the system turns into one, a
@@ -130,6 +136,7 @@ private:
     // Every profile set up, for setPageScript().
     QList<QPointer<QQuickWebEngineProfile>> m_profiles;
     bool m_remoteKeys = false;
+    bool m_ownKeys = false;
     bool m_typing = false;
     bool m_windowShown = true;
     bool m_hideCursor = false;
