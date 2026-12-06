@@ -568,6 +568,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: exportRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "document-export"
             text: qsTr("Export settings")
@@ -579,6 +581,8 @@ BigscreenUI.ScrollablePage {
         }
         BigscreenUI.ButtonDelegate {
             id: importRow
+            Accessible.role: Accessible.Button
+            Accessible.description: description
             Layout.fillWidth: true
             icon.name: "document-import"
             text: qsTr("Import settings")
