@@ -76,6 +76,21 @@ impl KeysToPage {
         Ok(true)
     }
 
+    /// Makes the sites of `urls` the only ones where the pointer is off, writing the file once (a restored backup can
+    /// name thousands).
+    ///
+    /// # Errors
+    ///
+    /// The file can't be written. The choice still holds until Sofa ends.
+    pub fn set_all<'a>(&mut self, urls: impl IntoIterator<Item = &'a str>) -> io::Result<()> {
+        let sites: BTreeSet<String> = urls.into_iter().filter_map(sites::host_of).collect();
+        if sites != self.sites {
+            self.sites = sites;
+            self.save()?;
+        }
+        Ok(())
+    }
+
     /// The sites, A to Z.
     pub fn sites(&self) -> impl Iterator<Item = &str> {
         self.sites.iter().map(String::as_str)
@@ -140,6 +155,25 @@ mod tests {
         assert!(!list.set("about:blank", true)?);
         assert!(!list.set("", true)?);
         assert_eq!(list.sites().count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_whole_list_takes_the_place_of_the_old_one_in_one_write() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("sofa-pointer-sites-all-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("keys-to-page.txt");
+        let mut list = KeysToPage::load(Some(file.clone()));
+        list.set("https://old.example/", true)?;
+        let pages: Vec<String> = (0..5_000).map(|i| format!("https://www.site{i}.example/")).collect();
+        list.set_all(pages.iter().map(String::as_str).chain(["about:blank"]))?;
+        let back = KeysToPage::load(Some(file.clone()));
+        assert_eq!(back.sites().count(), 5_000);
+        assert!(back.keys_to_page("https://site7.example/") && !back.keys_to_page("https://old.example/"));
+        list.set_all([])?;
+        assert_eq!(KeysToPage::load(Some(file.clone())).sites().count(), 0);
+        std::fs::remove_file(&file)?;
+        std::fs::remove_dir(&dir)?;
         Ok(())
     }
 

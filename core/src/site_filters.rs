@@ -285,6 +285,27 @@ impl SiteAllowlist {
         Ok(Some(site))
     }
 
+    /// Lets the sites of all `hosts` through for good, writing the file once (a restored backup can name thousands).
+    /// Returns how many sites were added.
+    ///
+    /// # Errors
+    ///
+    /// The file can't be written; the sites are let through all the same until Sofa ends.
+    pub fn allow_all<'a>(&mut self, hosts: impl IntoIterator<Item = &'a str>) -> io::Result<usize> {
+        let before = self.stored.len();
+        for site in hosts.into_iter().filter_map(site_of_host) {
+            if self.stored.len() >= MAX_ALLOWED {
+                break;
+            }
+            self.stored.insert(site);
+        }
+        let added = self.stored.len() - before;
+        if added > 0 {
+            self.save()?;
+        }
+        Ok(added)
+    }
+
     /// Blocks `site` (as [`SiteAllowlist::stored`] gives it) again. False when it wasn't allowed.
     ///
     /// # Errors
@@ -473,6 +494,16 @@ impl SiteFilter {
         self.allowlist_mut().allow(&host, private)
     }
 
+    /// Lets the sites of all `urls` through for good, with one write of the file. Returns how many sites were added.
+    ///
+    /// # Errors
+    ///
+    /// The file can't be written; the sites are let through all the same until Sofa ends.
+    pub fn allow_all<'a>(&self, urls: impl IntoIterator<Item = &'a str>) -> io::Result<usize> {
+        let hosts: Vec<String> = urls.into_iter().filter_map(host_of).collect();
+        self.allowlist_mut().allow_all(hosts.iter().map(String::as_str))
+    }
+
     /// Blocks `site` (as [`SiteFilter::allowed_sites`] gives it) again. False when it wasn't allowed.
     ///
     /// # Errors
@@ -631,6 +662,22 @@ mod tests {
         assert!(!filter.block_again("example.co.uk")?);
         assert!(filter.listed("https://video.example.co.uk/").is_some());
         assert_eq!(filter.allow("about:blank", false)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn many_sites_let_through_at_once_are_written_together() -> io::Result<()> {
+        let path = temp_file("many");
+        let filter = SiteFilter::new();
+        filter.set_allowlist(SiteAllowlist::load(Some(path.clone())));
+        let pages: Vec<String> = (0..5_000).map(|i| format!("https://a.site{i}.example/")).collect();
+        let added =
+            filter.allow_all(pages.iter().map(String::as_str).chain(["about:blank", "https://site1.example/"]))?;
+        assert_eq!(added, 5_000);
+        let read = SiteAllowlist::load(Some(path.clone()));
+        assert_eq!(read.stored().count(), 5_000);
+        assert!(read.contains("www.site4999.example"));
+        std::fs::remove_file(&path)?;
         Ok(())
     }
 

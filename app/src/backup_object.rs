@@ -323,17 +323,16 @@ fn restore_apps(apps: &[AppEntry]) -> usize {
     added
 }
 
+/// `https://<site>/` for each site name a file lists.
+fn site_pages(sites: &[String]) -> Vec<String> {
+    sites.iter().map(|site| format!("https://{site}/")).collect()
+}
+
 /// The sites where the pointer is off become the file's.
 fn restore_keys_to_page(sites: &[String]) {
-    let mut file = keys_to_page_file();
-    let old: Vec<String> = file.sites().map(str::to_owned).collect();
-    let gone = old.iter().filter(|s| !sites.contains(s)).map(|s| (s, false));
-    let changes: Vec<(&String, bool)> = gone.chain(sites.iter().map(|s| (s, true))).collect();
-    for (site, keys) in changes {
-        if let Err(error) = file.set(&format!("https://{site}/"), keys) {
-            eprintln!("sofa-tv-browser: the sites where the pointer is off could not be written: {error}");
-            return;
-        }
+    let pages = site_pages(sites);
+    if let Err(error) = keys_to_page_file().set_all(pages.iter().map(String::as_str)) {
+        eprintln!("sofa-tv-browser: the sites where the pointer is off could not be written: {error}");
     }
 }
 
@@ -343,15 +342,14 @@ fn apply(b: &Backup) -> Value {
         restore_keys_to_page(sites);
     }
     let lists_on = apply_lists(&b.lists);
-    for site in &b.ad_blocking_off {
-        if let Err(error) = crate::ad_blocker().allow_site(&format!("https://{site}/"), true, false) {
-            eprintln!("sofa-tv-browser: the sites without ad blocking could not be written: {error}");
-        }
+    // Each list is written once: a file may name thousands of sites.
+    let pages = site_pages(&b.ad_blocking_off);
+    if let Err(error) = crate::ad_blocker().allow_sites(pages.iter().map(String::as_str)) {
+        eprintln!("sofa-tv-browser: the sites without ad blocking could not be written: {error}");
     }
-    for site in &b.allowed_sites {
-        if let Err(error) = crate::site_filter().allow(&format!("https://{site}/"), false) {
-            eprintln!("sofa-tv-browser: the sites let through Site filters could not be written: {error}");
-        }
+    let pages = site_pages(&b.allowed_sites);
+    if let Err(error) = crate::site_filter().allow_all(pages.iter().map(String::as_str)) {
+        eprintln!("sofa-tv-browser: the sites let through Site filters could not be written: {error}");
     }
     let (mut tiles, mut bookmarks) = (0, 0);
     if let Some(mut library) = library() {

@@ -261,6 +261,16 @@ impl AdBlocker {
         self.allowlist_mut().set(url, allowed, private)
     }
 
+    /// Switches ad blocking off for good on the sites of all `urls`, with one write of the file. Returns how many
+    /// sites were added.
+    ///
+    /// # Errors
+    ///
+    /// The file can't be written; the switches hold all the same until Sofa ends.
+    pub fn allow_sites<'a>(&self, urls: impl IntoIterator<Item = &'a str>) -> io::Result<usize> {
+        self.allowlist_mut().allow_all(urls)
+    }
+
     /// Private browsing began or ended: the sites it switched go back to what is stored.
     pub fn forget_private(&self) {
         self.allowlist_mut().forget_private();

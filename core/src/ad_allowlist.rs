@@ -65,6 +65,22 @@ impl AdAllowlist {
         Ok(true)
     }
 
+    /// Switches ad blocking off for the sites of all `urls`, writing the file once: a restored backup can name
+    /// thousands, and writing the whole list again for each one takes minutes. Returns how many sites were added.
+    ///
+    /// # Errors
+    ///
+    /// The file can't be written. The switches still hold until Sofa ends.
+    pub fn allow_all<'a>(&mut self, urls: impl IntoIterator<Item = &'a str>) -> io::Result<usize> {
+        let before = self.stored.len();
+        self.stored.extend(urls.into_iter().filter_map(sites::host_of));
+        let added = self.stored.len() - before;
+        if added > 0 {
+            self.save()?;
+        }
+        Ok(added)
+    }
+
     /// Private browsing began or ended: its switches go.
     pub fn forget_private(&mut self) {
         self.private.clear();
@@ -159,6 +175,23 @@ mod tests {
         let again = AdAllowlist::load(Some(path.clone()));
         assert_eq!(again.stored().collect::<Vec<_>>(), ["a.example", "b.example"]);
         assert!(again.allows("https://www.a.example/x"));
+        clean_up(&path);
+        Ok(())
+    }
+
+    #[test]
+    fn many_sites_switched_off_at_once_are_written_together() -> io::Result<()> {
+        let path = temp_file("many");
+        let mut list = AdAllowlist::load(Some(path.clone()));
+        list.set("https://kept.example/", true, false)?;
+        let pages: Vec<String> = (0..5_000).map(|i| format!("https://site{i}.example/")).collect();
+        let added =
+            list.allow_all(pages.iter().map(String::as_str).chain(["about:blank", "https://www.kept.example/"]))?;
+        assert_eq!(added, 5_000);
+        let again = AdAllowlist::load(Some(path.clone()));
+        assert_eq!(again.stored().count(), 5_001);
+        assert!(again.allows("https://site4999.example/a") && again.allows("https://kept.example/"));
+        assert_eq!(list.allow_all(["https://site1.example/"])?, 0);
         clean_up(&path);
         Ok(())
     }
