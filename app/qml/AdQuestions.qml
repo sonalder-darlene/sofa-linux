@@ -18,6 +18,8 @@ Item {
 
     // The question on screen: "stronger", "updates", "suggest" or "".
     property string current: ""
+    // A question is on screen: the remote's keys belong to it, even over a page.
+    readonly property bool asking: choice.visible
     // Stronger blocking was just switched on here, with automatic updates off and asked about earlier.
     property bool suggestUpdates: false
 

@@ -85,6 +85,7 @@ T.ApplicationWindow {
     readonly property bool dialogOpen: playIn.asking || downloadList.asking || linkMenu.visible || tabMenu.visible || tileDialog.visible || tileMenu.visible
                                        || siteBlock.shown || pinPad.visible
                                        || engineNotice.visible || pageChoice.visible || pageText.visible
+                                       || adQuestions.asking
     // The question a page asked that is on screen: what answers the engine's request (called with whether the user
     // agreed, and the text typed), and the page it came from. Always answered: when the dialog closes, or when the
     // page goes.
