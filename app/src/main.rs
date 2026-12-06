@@ -29,6 +29,7 @@ use sofa_core::address::{self, SearchEngine};
 use sofa_core::ads::AdBlocker;
 use sofa_core::engine_age;
 use sofa_core::fetch::FetchRequest;
+use sofa_core::hiding::HideTag;
 use sofa_core::popups::PressTag;
 use sofa_core::requests;
 use sofa_core::settings::{KeyFile, SETTINGS};
@@ -211,10 +212,23 @@ pub fn press_tag() -> &'static PressTag {
     TAG.get_or_init(PressTag::random)
 }
 
-/// The press script every frame runs, for the ad blocker as it stands now (where trap links are taken off pages).
+/// The tag of the hiding script's questions for this run (what the filter lists hide on pages).
+pub fn hide_tag() -> &'static HideTag {
+    static TAG: OnceLock<HideTag> = OnceLock::new();
+    TAG.get_or_init(HideTag::random)
+}
+
+/// The script every frame runs, for the ad blocker as it stands now: the press script (where trap links are taken
+/// off pages) and, while the lists in use hide anything on pages, the script that asks what to hide. Until the
+/// first lists are in nobody knows whether they will, so the first pages ask as well.
 pub fn page_script() -> String {
     let ads = ad_blocker();
-    press_tag().script(ads.is_enabled(), &ads.sites_off())
+    let mut script = press_tag().script(ads.is_enabled(), &ads.sites_off());
+    if ads.hides_elements() || (ads.is_enabled() && !ads.is_ready()) {
+        script.push('\n');
+        script.push_str(&hide_tag().script());
+    }
+    script
 }
 
 /// Switches the ad blocker as Settings say and reads the sites where it is switched off.

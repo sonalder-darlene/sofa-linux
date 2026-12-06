@@ -56,6 +56,13 @@ pub mod qobject {
         #[cxx_name = "checkDue"]
         fn check_due(self: Pin<&mut Self>, on: bool);
 
+        /// A console message from a page of the tab whose page is at `page`: when it is the hiding script asking
+        /// what to hide, the script that answers it (to run in every frame of the tab, in the world the page's
+        /// own scripts can't reach); "" for any other message, and when there is nothing to hide.
+        #[qinvokable]
+        #[cxx_name = "hidingAnswer"]
+        fn hiding_answer(&self, message: &QString, page: &QString) -> QString;
+
         /// The lists or what is known about them changed: `state` reads differently.
         #[qsignal]
         fn changed(self: Pin<&mut Self>);
@@ -78,6 +85,7 @@ use cxx_qt_lib::QString;
 use serde_json::{Value, json};
 use sofa_core::fetch::{self, FetchRequest};
 use sofa_core::filter_lists::{self, FilterList, ListError, MAX_LIST_BYTES};
+use sofa_core::hiding;
 
 use crate::filters::{self, Purpose, Round, filters};
 use crate::reply::text;
@@ -121,7 +129,7 @@ fn round_json(round: &Round) -> Value {
 }
 
 impl qobject::FilterLists {
-    fn start(self: Pin<&mut Self>) {
+    fn start(mut self: Pin<&mut Self>) {
         let thread = self.qt_thread();
         filters().listen(move |rounds| {
             let queued = thread.queue(move |mut lists| {
@@ -134,6 +142,10 @@ impl qobject::FilterLists {
             // Refused only once the window (and this object with it) is gone: nobody is left to tell.
             drop(queued);
         });
+        // The first lists may be in already; nobody was listening then.
+        if crate::ad_blocker().is_ready() {
+            self.as_mut().compiled();
+        }
     }
 
     fn state(&self) -> QString {
@@ -239,6 +251,13 @@ impl qobject::FilterLists {
         filters.download(ids, Purpose::All);
         self.changed();
         any
+    }
+
+    fn hiding_answer(&self, message: &QString, page: &QString) -> QString {
+        let answer = crate::hide_tag()
+            .read(&String::from(message))
+            .and_then(|question| hiding::answer(crate::ad_blocker(), &String::from(page), &question));
+        answer.map_or_else(QString::default, |script| QString::from(script.as_str()))
     }
 
     fn check_due(self: Pin<&mut Self>, on: bool) {

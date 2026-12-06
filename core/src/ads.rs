@@ -416,7 +416,8 @@ impl AdBlocker {
         if !self.is_on_for(page) {
             return None;
         }
-        let lists = self.read();
+        // The first pages wait for the first lists here, as their requests do.
+        let lists = self.lists();
         let rules = lists.as_ref().filter(|lists| lists.hides)?.rules.as_ref()?;
         let found = rules.url_cosmetic_resources(frame);
         let mut selectors: Vec<String> = found.hide_selectors.into_iter().filter(|s| usable_selector(s)).collect();

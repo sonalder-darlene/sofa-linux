@@ -204,7 +204,17 @@ WebEngineView {
     }
 
     // The profile's press script (Host) says here what each press landed on.
-    onJavaScriptConsoleMessage: (level, message, lineNumber, sourceId) => guard.report(message)
+    // So does its hiding script, asking what the filter lists hide in its document; the answer goes to every frame
+    // and the one that asked takes it.
+    onJavaScriptConsoleMessage: (level, message, lineNumber, sourceId) => {
+        if (guard.report(message)) {
+            return;
+        }
+        const answer = FilterLists.hidingAnswer(message, url.toString());
+        if (answer !== "") {
+            runInFrames(answer);
+        }
+    }
 
     onNavigationRequested: request => {
         // Pages never start other apps: an address only another program could open (mailto:, tel:, an app's own

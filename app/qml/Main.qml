@@ -1348,6 +1348,8 @@ T.ApplicationWindow {
     FilterListWatch {
         windowShown: root.host.windowShown
         onSay: words => root.notify(words)
+        // Whether the lists hide anything on pages may have changed: documents opened from now on follow.
+        onCompiled: root.host.setPageScript(Session.pageScript())
     }
 
     SetupScreen {
