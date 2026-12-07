@@ -88,7 +88,8 @@ void DohClient::ask(int token, const QString &address, const QString &queryHex)
         const int ms = static_cast<int>(clock.elapsed());
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (reply->error() != QNetworkReply::NoError && status == 0) {
+        // An error with a 200 is a body cut short (a timeout or a dropped connection after the headers): no answer.
+        if (reply->error() != QNetworkReply::NoError && (status == 0 || status == 200)) {
             Q_EMIT answered(token, reply->errorString(), QString(), ms);
         } else if (status != 200) {
             Q_EMIT answered(token, QStringLiteral("HTTP %1").arg(status), QString(), ms);
