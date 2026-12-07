@@ -110,11 +110,7 @@ pub(crate) fn load_list() -> AppList {
 
 /// The user's applications folder, where launchers go (`$XDG_DATA_HOME/applications`).
 fn applications_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
-        .map(|dir| dir.join("applications"))
+    paths::data_home().map(|dir| dir.join("applications"))
 }
 
 fn launcher_path(id: &AppId) -> Option<PathBuf> {

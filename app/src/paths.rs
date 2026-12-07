@@ -1,16 +1,33 @@
 //! Where Sofa keeps its files, by the XDG base directory rules (inside a Flatpak these point into the app's own
 //! folder): the library in the data folder, settings in the config folder, the session in the state folder.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::APP_ID;
 
+/// A folder given in the environment, when it is an absolute path. The XDG rules ignore the others; an empty or
+/// relative `HOME` is no home either: Sofa's files would land in whatever folder it was started from.
+fn absolute(value: Option<OsString>) -> Option<PathBuf> {
+    value.map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+fn home() -> Option<PathBuf> {
+    absolute(std::env::var_os("HOME"))
+}
+
+/// An XDG base folder: `var`, else `fallback` in the home folder.
+fn xdg_home(var: &str, fallback: &str) -> Option<PathBuf> {
+    absolute(std::env::var_os(var)).or_else(|| home().map(|home| home.join(fallback)))
+}
+
 fn base(var: &str, fallback: &str) -> Option<PathBuf> {
-    std::env::var_os(var)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
-        .map(|dir| dir.join(APP_ID))
+    xdg_home(var, fallback).map(|dir| dir.join(APP_ID))
+}
+
+/// `~/.local/share` itself (`XDG_DATA_HOME`), where files for the rest of the desktop go (launchers).
+pub fn data_home() -> Option<PathBuf> {
+    xdg_home("XDG_DATA_HOME", ".local/share")
 }
 
 /// `~/.local/share/<app ID>`: the library database (and QtWebEngine's profile, which Qt puts there itself).
@@ -61,8 +78,8 @@ pub fn pictures_dir() -> Option<PathBuf> {
 
 /// One of the user's folders: `key` in `user-dirs.dirs`, else `fallback` in the home folder.
 fn user_dir(key: &str, fallback: &str) -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let home = home()?;
+    let config = absolute(std::env::var_os("XDG_CONFIG_HOME")).unwrap_or_else(|| home.join(".config"));
     let from_file = std::fs::read_to_string(config.join("user-dirs.dirs")).ok().and_then(|text| {
         text.lines().find_map(|line| {
             let value = line.trim().strip_prefix(key)?.strip_prefix('=')?.trim().trim_matches('"');
@@ -79,4 +96,18 @@ fn user_dir(key: &str, fallback: &str) -> Option<PathBuf> {
 /// Whether Sofa runs inside a Flatpak.
 pub fn is_flatpak() -> bool {
     std::path::Path::new("/.flatpak-info").exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_absolute_folders_from_the_environment_count() {
+        assert_eq!(absolute(Some("/home/u".into())), Some(PathBuf::from("/home/u")));
+        for other in ["", "home/u", "./x", "~"] {
+            assert_eq!(absolute(Some(other.into())), None, "{other:?}");
+        }
+        assert_eq!(absolute(None), None);
+    }
 }
