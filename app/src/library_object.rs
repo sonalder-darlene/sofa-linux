@@ -454,10 +454,8 @@ impl qobject::Library {
         let entries = or_log(db.bookmarks_to_export(), Vec::new());
         let folders = or_log(db.folders_to_export(), Vec::new());
         let file = bookmark_file::write(&entries, &folders);
-        let path = free_name(&dir, &format!("sofa-bookmarks-{}", utc_date(now())), "html");
-        let written = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, file));
-        match written {
-            Ok(()) => text(&json!({
+        match write_new(&dir, &format!("sofa-bookmarks-{}", utc_date(now())), "html", file.as_bytes()) {
+            Ok(path) => text(&json!({
                 "name": path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                 "folder": dir.to_string_lossy(),
                 "count": entries.len(),
@@ -559,13 +557,29 @@ pub(crate) fn local_path(path: &str) -> Option<PathBuf> {
     p.is_absolute().then_some(p)
 }
 
-/// `dir/stem.ext`, or `dir/stem (1).ext` and so on when the name is taken.
-pub(crate) fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
-    let first = dir.join(format!("{stem}.{ext}"));
-    if !first.exists() {
-        return first;
+/// Writes `bytes` as a new file `dir/stem.ext`, or `dir/stem (1).ext` and so on when the name is taken, making `dir`
+/// when missing. Never over a file that is there, nor through a link of that name (one made since the name was
+/// looked at included). Returns where it went.
+///
+/// # Errors
+///
+/// The folder or the file can't be written, or the first thousand names are all taken.
+pub(crate) fn write_new(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write as _;
+    std::fs::create_dir_all(dir)?;
+    let names = std::iter::once(format!("{stem}.{ext}")).chain((1..1000).map(|n| format!("{stem} ({n}).{ext}")));
+    for name in names {
+        let path = dir.join(name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
     }
-    (1..1000).map(|n| dir.join(format!("{stem} ({n}).{ext}"))).find(|p| !p.exists()).unwrap_or(first)
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("every name for {stem}.{ext} is taken")))
 }
 
 /// `YYYY-MM-DD` of `ms` in UTC (the civil-from-days algorithm), for file names.
@@ -603,12 +617,17 @@ mod tests {
     }
 
     #[test]
-    fn taken_names_get_a_number() {
+    fn taken_names_get_a_number_and_nothing_is_written_over() -> std::io::Result<()> {
         let dir = std::env::temp_dir().join(format!("sofa-free-name-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        assert_eq!(free_name(&dir, "a", "html"), dir.join("a.html"));
-        std::fs::write(dir.join("a.html"), "").expect("write");
-        assert_eq!(free_name(&dir, "a", "html"), dir.join("a (1).html"));
+        assert_eq!(write_new(&dir, "a", "html", b"first")?, dir.join("a.html"));
+        assert_eq!(write_new(&dir, "a", "html", b"second")?, dir.join("a (1).html"));
+        assert_eq!(std::fs::read(dir.join("a.html"))?, b"first");
+        // A link with the next name, even one to nowhere, is not written through.
+        let target = dir.join("elsewhere");
+        std::os::unix::fs::symlink(&target, dir.join("a (2).html"))?;
+        assert_eq!(write_new(&dir, "a", "html", b"third")?, dir.join("a (3).html"));
+        assert!(!target.exists());
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

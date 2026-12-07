@@ -90,7 +90,7 @@ use sofa_core::settings::{KeyFile, SETTINGS};
 use sofa_core::webapps::{self, WebApp};
 
 use crate::filters::{self, Purpose, filters};
-use crate::library_object::{free_name, local_path, utc_date};
+use crate::library_object::{local_path, utc_date, write_new};
 use crate::reply::text;
 use crate::{paths, pointer_object, webapps_object};
 
@@ -204,10 +204,7 @@ fn gather() -> Backup {
 
 /// Writes `bytes` as a new settings file in `dir`; its path.
 fn write_file(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    let path = free_name(dir, &format!("sofa-settings-{}", utc_date(now())), "json");
-    std::fs::create_dir_all(dir)?;
-    std::fs::write(&path, bytes)?;
-    Ok(path)
+    write_new(dir, &format!("sofa-settings-{}", utc_date(now())), "json", bytes)
 }
 
 fn summary(b: &Backup) -> QString {
