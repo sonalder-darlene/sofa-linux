@@ -206,6 +206,19 @@ QtObject {
         function onUnlocked(result) {
             if (transfer.host.visible) {
                 transfer.unlocked(JSON.parse(result));
+            } else {
+                Backup.forget();
+            }
+        }
+    }
+
+    // An opened file is held only while its question is on screen: Back on a question, or leaving Settings, lets go
+    // of it, so the settings read from a protected file don't stay in memory until the next import.
+    readonly property Connections hostShown: Connections {
+        target: transfer.host
+        function onVisibleChanged() {
+            if (!transfer.host.visible) {
+                Backup.forget();
             }
         }
     }
@@ -213,11 +226,13 @@ QtObject {
     readonly property ChoiceDialog choice: ChoiceDialog {
         parent: transfer.host
         onClosed: Qt.callLater(transfer.focusBack)
+        onCancelled: Backup.forget()
     }
 
     readonly property TextDialog text: TextDialog {
         parent: transfer.host
         onClosed: Qt.callLater(transfer.focusBack)
+        onCancelled: Backup.forget()
     }
 
     readonly property FileDialog fileDialog: FileDialog {
