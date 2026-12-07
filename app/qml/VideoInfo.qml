@@ -17,8 +17,12 @@ Rectangle {
     required property var main
     // The page in full screen; null when none is.
     property var view: null
-    // The frames are being asked.
+    // The frames are being asked: round `round`, since `askedAt` (ms). A frame that never answers (it went away)
+    // holds a round at most `patience` ms; its late answers then count for nothing.
     property bool busy: false
+    property int round: 0
+    property double askedAt: 0
+    readonly property int patience: 5000
 
     function toggle() {
         if (visible) {
@@ -39,7 +43,7 @@ Rectangle {
     // Asks every frame of the page about its video; the answers go to tell().
     function read() {
         const page = view;
-        if (!page || busy) {
+        if (!page || (busy && Date.now() - askedAt < patience)) {
             return;
         }
         const script = page.video.call("info", NaN, "", "");
@@ -47,11 +51,16 @@ Rectangle {
             return;
         }
         busy = true;
+        askedAt = Date.now();
+        const mine = ++round;
         const answers = [];
         let waiting = 0;
         const ask = frame => {
             waiting++;
             frame.runJavaScript(script, WebEngineScript.ApplicationWorld, answer => {
+                if (mine !== info.round) {
+                    return;
+                }
                 if (typeof answer === "string" && answer !== "") {
                     answers.push(answer);
                 }
