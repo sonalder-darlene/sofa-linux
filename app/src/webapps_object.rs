@@ -454,9 +454,8 @@ pub(crate) fn write_launcher(app: &WebApp, dir: &Path) -> bool {
     let icon = (!app.icon.is_empty()).then(|| dir.join(&app.icon).to_string_lossy().into_owned());
     let text =
         webapps::desktop_entry(app, &program_for_launcher(), &app.id.desktop_id(APP_ID), icon.as_deref(), APP_ID);
-    // A launcher is not private: the menus read it. 0644 like any other.
-    let written =
-        path.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&path, text).is_ok();
+    // A launcher is not private: the menus read it. 0644 like any other, and never seen half written.
+    let written = sofa_core::settings::write_replacing_shared(&path, text.as_bytes()).is_ok();
     if written {
         refresh_menus();
     } else {

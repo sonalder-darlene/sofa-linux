@@ -203,6 +203,24 @@ pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         create_private_dir(dir)?;
     }
+    replace_through_rename(path, bytes, 0o600)
+}
+
+/// Like [`write_replacing`], for a file other programs read (a launcher the menus list): the folder is made
+/// like any other (`mkdir -p`) and the file is 0644.
+///
+/// # Errors
+///
+/// The folder or the file can't be written.
+pub fn write_replacing_shared(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    replace_through_rename(path, bytes, 0o644)
+}
+
+/// Writes `bytes` to a file beside `path` made with `mode`, then renames it over `path`.
+fn replace_through_rename(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".new");
     let tmp = PathBuf::from(tmp);
@@ -210,7 +228,7 @@ pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
         // On the disk before the rename: a power cut then leaves the old file or the new one, never an empty one.
-        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(&tmp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
     }
@@ -303,6 +321,24 @@ mod tests {
 
     fn temp(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("sofa-settings-test-{}-{name}", std::process::id())).join("settings.conf")
+    }
+
+    #[test]
+    fn a_shared_file_is_replaced_whole_and_readable_with_no_leftover() -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = temp("shared").with_file_name("app.desktop");
+        write_replacing_shared(&path, b"first, a longer text")?;
+        write_replacing_shared(&path, b"second")?;
+        assert_eq!(std::fs::read(&path)?, b"second");
+        // 0644 less what the umask takes away from others; never private.
+        assert_eq!(std::fs::metadata(&path)?.permissions().mode() & 0o700, 0o600);
+        assert_ne!(std::fs::metadata(&path)?.permissions().mode() & 0o044, 0);
+        let names: Vec<_> = std::fs::read_dir(path.parent().expect("a folder"))?
+            .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<io::Result<_>>()?;
+        assert_eq!(names, ["app.desktop"]);
+        std::fs::remove_dir_all(path.parent().expect("a folder"))?;
+        Ok(())
     }
 
     #[test]
