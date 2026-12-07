@@ -89,9 +89,8 @@ impl Pin {
         }
         let salt = random_salt();
         let hash = (self.hasher)(pin, &salt);
-        self.remove()?;
-        self.file.set("salt", &hex(&salt))?;
-        self.file.set("hash", &hex(&hash))?;
+        // One write: the file never holds a new salt with an old hash.
+        self.file.set_all(&[("salt", &hex(&salt)), ("hash", &hex(&hash)), ("fails", "0"), ("last_fail", "0")])?;
         Ok(true)
     }
 
@@ -101,10 +100,8 @@ impl Pin {
     ///
     /// The file can't be written.
     pub fn remove(&mut self) -> io::Result<()> {
-        // The hash first: whatever goes wrong after, no PIN is left half set.
-        for (key, default) in [("hash", ""), ("salt", ""), ("fails", "0"), ("last_fail", "0")] {
-            self.file.set(key, default)?;
-        }
+        // One write: no PIN is left half set.
+        self.file.set_all(&[("hash", ""), ("salt", ""), ("fails", "0"), ("last_fail", "0")])?;
         Ok(())
     }
 
@@ -121,7 +118,7 @@ impl Pin {
         let last: u64 = self.file.get("last_fail").parse().unwrap_or(0);
         if now < last {
             // The clock was turned back: the pause starts again from now rather than being skipped.
-            self.keep("last_fail", &now.to_string());
+            self.keep(&[("last_fail", &now.to_string())]);
             return pause_ms(fails);
         }
         last.saturating_add(pause_ms(fails)).saturating_sub(now)
@@ -134,13 +131,11 @@ impl Pin {
             return Outcome::Wait(wait);
         }
         if self.matches(pin) {
-            self.keep("fails", "0");
-            self.keep("last_fail", "0");
+            self.keep(&[("fails", "0"), ("last_fail", "0")]);
             return Outcome::Right;
         }
         let fails = self.fails().saturating_add(1);
-        self.keep("fails", &fails.to_string());
-        self.keep("last_fail", &now.to_string());
+        self.keep(&[("fails", &fails.to_string()), ("last_fail", &now.to_string())]);
         Outcome::Wrong { tries_left: FREE_TRIES.saturating_sub(fails), wait_ms: self.wait_left(now), fails }
     }
 
@@ -156,9 +151,9 @@ impl Pin {
         hash.len() == stored.len() && hash.iter().zip(&stored).fold(0, |acc, (a, b)| acc | (a ^ b)) == 0
     }
 
-    /// Writes a count. A write that fails leaves the value in memory, so the pause still holds for this run.
-    fn keep(&mut self, key: &str, value: &str) {
-        if let Err(error) = self.file.set(key, value) {
+    /// Writes counts, in one write. A write that fails leaves the value in memory, so the pause still holds for this run.
+    fn keep(&mut self, pairs: &[(&str, &str)]) {
+        if let Err(error) = self.file.set_all(pairs) {
             eprintln!("sofa-tv-browser: the PIN file could not be written: {error}");
         }
     }

@@ -142,19 +142,46 @@ impl KeyFile {
     ///
     /// The file can't be written (the value is still kept in memory, and written with the next change).
     pub fn set(&mut self, key: &str, value: &str) -> io::Result<bool> {
-        let Some(key) = self.key(key) else { return Ok(false) };
-        let Some(value) = check(key, value) else { return Ok(false) };
+        self.set_all(&[(key, value)])
+    }
+
+    /// Sets each `(key, value)` as [`KeyFile::set`] does, reading the file once and writing it once: the other
+    /// process sees all the new values or none. Returns whether every value was taken; the ones that pass their
+    /// check are set even when another doesn't.
+    ///
+    /// # Errors
+    ///
+    /// As [`KeyFile::set`].
+    pub fn set_all(&mut self, pairs: &[(&str, &str)]) -> io::Result<bool> {
+        let mut checked = Vec::with_capacity(pairs.len());
+        for (key, value) in pairs {
+            if let Some(key) = self.key(key)
+                && let Some(value) = check(key, value)
+            {
+                checked.push((key, value));
+            }
+        }
+        let all_taken = checked.len() == pairs.len();
+        if checked.is_empty() {
+            return Ok(all_taken);
+        }
         self.take_in_others();
-        if self.get(key) == value {
-            return Ok(true);
+        let mut changed = false;
+        for (key, value) in checked {
+            if self.get(key) == value {
+                continue;
+            }
+            changed = true;
+            if value == self.default(key) {
+                self.values.remove(key);
+            } else {
+                self.values.insert(key, value);
+            }
         }
-        if value == self.default(key) {
-            self.values.remove(key);
-        } else {
-            self.values.insert(key, value);
+        if changed {
+            self.save()?;
         }
-        self.save()?;
-        Ok(true)
+        Ok(all_taken)
     }
 
     fn key(&self, key: &str) -> Option<&'static str> {
@@ -534,6 +561,27 @@ mod tests {
         // Set back to the value this process last saw, after the other one changed it: still written.
         app.set("open_at_start", "home")?;
         assert_eq!(KeyFile::load(Some(path.clone()), SETTINGS).get("open_at_start"), "home");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+        Ok(())
+    }
+
+    #[test]
+    fn several_keys_are_set_together_and_keep_the_other_processs_changes() -> io::Result<()> {
+        let path = temp("all");
+        let mut browser = KeyFile::load(Some(path.clone()), SETTINGS);
+        let mut app = KeyFile::load(Some(path.clone()), SETTINGS);
+        browser.set("adblock", "false")?;
+        app.set("video_player", "ask")?;
+        assert!(browser.set_all(&[("open_at_start", "last"), ("cursor_speed", "3"), ("adblock", "true")])?);
+        let back = KeyFile::load(Some(path.clone()), SETTINGS);
+        assert_eq!(
+            ["open_at_start", "cursor_speed", "adblock", "video_player"].map(|k| back.get(k)),
+            ["last", "3", "true", "ask"]
+        );
+        // A value that doesn't pass its check, or an unknown key, is left out; the others are still set.
+        assert!(!browser.set_all(&[("cursor_speed", "9"), ("no_such_key", "1"), ("adblock", "false")])?);
+        let back = KeyFile::load(Some(path.clone()), SETTINGS);
+        assert_eq!((back.get("cursor_speed"), back.get("adblock")), ("3", "false"));
         let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
         Ok(())
     }

@@ -226,8 +226,7 @@ impl qobject::Session {
         }
         // Nothing of the session stays on disk while browsing data is cleared on exit.
         if taken && key == "clear_on_exit" && value == "true" {
-            report(this.session.set("tabs", ""));
-            report(this.session.set("last_page", ""));
+            report(this.session.set_all(&[("tabs", ""), ("last_page", "")]));
         }
         if ad_block {
             self.ad_block_changed();
@@ -360,8 +359,9 @@ impl qobject::Session {
         if !engine_age::should_warn(&version, this.session.get("engine_warned_version"), warned_at, now) {
             return false;
         }
-        report(this.session.set("engine_warned_version", version.trim()));
-        report(this.session.set("engine_warned_at", &now.to_string()));
+        report(
+            this.session.set_all(&[("engine_warned_version", version.trim()), ("engine_warned_at", &now.to_string())]),
+        );
         true
     }
 
@@ -372,8 +372,7 @@ impl qobject::Session {
     fn next_profile(self: Pin<&mut Self>) -> QString {
         let mut this = self.rust_mut();
         let next = clearing::next_generation(browsing_data::generation(&this.session));
-        report(this.session.set("profile", &next.to_string()));
-        report(this.session.set("last_page", ""));
+        report(this.session.set_all(&[("profile", &next.to_string()), ("last_page", "")]));
         QString::from(clearing::profile_name(crate::PROFILE_NAME, next).as_str())
     }
 

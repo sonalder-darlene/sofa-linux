@@ -62,10 +62,8 @@ pub fn at_exit(base: &str) {
 /// Forgets what Sofa itself keeps about browsing: the tab list, the page left off, where videos were stopped, and
 /// history.
 fn forget(session: &mut KeyFile) {
-    for key in ["tabs", "last_page"] {
-        if let Err(error) = session.set(key, "") {
-            eprintln!("sofa-tv-browser: the session could not be cleared: {error}");
-        }
+    if let Err(error) = session.set_all(&[("tabs", ""), ("last_page", "")]) {
+        eprintln!("sofa-tv-browser: the session could not be cleared: {error}");
     }
     let resume_points = paths::state_dir().map(|d| d.join(RESUME_FILE)).filter(|path| path.exists());
     if let Some(path) = resume_points
