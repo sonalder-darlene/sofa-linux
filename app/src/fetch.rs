@@ -141,6 +141,9 @@ fn folder() -> Option<PathBuf> {
 
 /// Fetches `request`; `done` gets the file or the reason there is none, on the main thread, after this returns.
 /// From any thread.
+///
+/// One exception: when the cache folder can't be made, `done` gets [`FetchError::Disk`] at once, on the calling
+/// thread and before this returns. A `done` that touches Qt objects hops to their thread itself.
 pub fn fetch(request: FetchRequest, done: impl FnOnce(Outcome) + Send + 'static) {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let Some(folder) = folder() else {
