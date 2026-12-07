@@ -78,7 +78,8 @@ pub mod qobject {
         /// Post the DNS message `query` (hexadecimal) to `address`, and call `answer` with `token`.
         #[qsignal]
         fn ask(self: Pin<&mut Self>, token: i32, address: QString, query: QString);
-        /// How each chosen service did in `test`, as JSON: `[{name, variant, ok, ms, reason}]`.
+        /// How each chosen service did in `test`, as JSON: `[{name, variant, ok, ms, reason}]`, `reason` a code
+        /// (`dnsReason` in texts.js).
         #[qsignal]
         fn tested(self: Pin<&mut Self>, results: QString);
         /// No chosen service answers; `strict`: sites won't load until one does.
@@ -370,7 +371,7 @@ impl qobject::Dns {
                 line["ok"] = json!(row.outcome == Some(Ok(())));
                 line["ms"] = json!(row.ms);
                 line["reason"] = match &row.outcome {
-                    Some(Err(why)) => json!(why.to_string()),
+                    Some(Err(why)) => json!(why.code()),
                     _ => json!(""),
                 };
                 line

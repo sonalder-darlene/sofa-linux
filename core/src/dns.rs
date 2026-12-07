@@ -287,6 +287,8 @@ pub fn test_query() -> Result<Vec<u8>, Malformed> {
 pub enum NoAnswer {
     /// The service couldn't be asked: what the network said, in a few words.
     Unreached(String),
+    /// The service has no address left to ask.
+    NoAddress,
     /// What came back is not a DNS answer.
     Malformed(Malformed),
     /// A DNS answer with this error code, or with no address in it.
@@ -297,8 +299,27 @@ impl fmt::Display for NoAnswer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unreached(why) => f.write_str(why),
+            Self::NoAddress => f.write_str("no address"),
             Self::Malformed(what) => what.fmt(f),
             Self::Code(code) => write!(f, "DNS error {code}"),
+        }
+    }
+}
+
+impl NoAnswer {
+    /// This reason as a short code for the screens, which choose the words in the user's language (`dnsReason` in
+    /// `app/qml/texts.js`): a word, then after a space what the network said or the DNS error number.
+    #[must_use]
+    pub fn code(&self) -> String {
+        match self {
+            Self::Unreached(why) => format!("unreached {why}"),
+            Self::NoAddress => "no-address".to_owned(),
+            Self::Malformed(Malformed::Name) => "name".to_owned(),
+            Self::Malformed(Malformed::Short) => "short".to_owned(),
+            Self::Malformed(Malformed::NotAnAnswer) => "not-an-answer".to_owned(),
+            Self::Malformed(Malformed::Truncated) => "truncated".to_owned(),
+            Self::Malformed(Malformed::Label) => "label".to_owned(),
+            Self::Code(code) => format!("dns-error {code}"),
         }
     }
 }
@@ -307,7 +328,7 @@ impl std::error::Error for NoAnswer {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Malformed(what) => Some(what),
-            Self::Unreached(_) | Self::Code(_) => None,
+            Self::Unreached(_) | Self::NoAddress | Self::Code(_) => None,
         }
     }
 }
@@ -381,7 +402,7 @@ impl Asking {
         match entry.choice.endpoints().get(entry.at) {
             Some(address) => Some(Ask { row, address: (*address).to_owned() }),
             None => {
-                entry.outcome.get_or_insert(Err(NoAnswer::Unreached("no address".to_owned())));
+                entry.outcome.get_or_insert(Err(NoAnswer::NoAddress));
                 None
             }
         }
@@ -630,6 +651,9 @@ mod tests {
         assert_eq!(test_verdict(b"<html>"), Err(NoAnswer::Malformed(Malformed::Short)));
         assert_eq!(NoAnswer::Code(2).to_string(), "DNS error 2");
         assert_eq!(NoAnswer::Unreached("timed out".to_owned()).to_string(), "timed out");
+        assert_eq!(NoAnswer::Code(2).code(), "dns-error 2");
+        assert_eq!(NoAnswer::Unreached("Host not found".to_owned()).code(), "unreached Host not found");
+        assert_eq!(NoAnswer::Malformed(Malformed::NotAnAnswer).code(), "not-an-answer");
         Ok(())
     }
 

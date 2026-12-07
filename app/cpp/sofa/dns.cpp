@@ -72,7 +72,7 @@ void DohClient::ask(int token, const QString &address, const QString &queryHex)
 {
     const QUrl url(address, QUrl::StrictMode);
     if (!url.isValid() || url.scheme() != QLatin1String("https")) {
-        Q_EMIT answered(token, QStringLiteral("not an https address"), QString(), 0);
+        Q_EMIT answered(token, tr("not an https address"), QString(), 0);
         return;
     }
     QNetworkRequest request(url);

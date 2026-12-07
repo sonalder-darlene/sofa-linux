@@ -3211,6 +3211,13 @@ When it blocks a site you need, choose Allow this site on the block screen.</sou
     </message>
 </context>
 <context>
+    <name>sofa::DohClient</name>
+    <message>
+        <source>not an https address</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>texts</name>
     <message>
         <source>Only https:// addresses are allowed.</source>
@@ -3350,6 +3357,34 @@ When it blocks a site you need, choose Allow this site on the block screen.</sou
     </message>
     <message>
         <source>Drugs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>no address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a name that can&apos;t be asked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a DNS message cut short</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>not a DNS answer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a DNS answer cut short by the server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a badly formed DNS name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>DNS error %1</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

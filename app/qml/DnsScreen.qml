@@ -10,6 +10,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
+import "texts.js" as Texts
 
 BigscreenUI.Page {
     id: screen
@@ -275,7 +276,7 @@ BigscreenUI.Page {
             choice.message = JSON.parse(results).map(r => {
                 const label = r.kind === "provider" ? qsTr("%1 · %2").arg(r.name).arg(screen.variantWords[r.variant]) : r.name;
                 return qsTr("%1: %2").arg(label).arg(r.ok ? qsTr("answered in %1 ms").arg(r.ms)
-                                                          : qsTr("didn't answer (%1)").arg(r.reason));
+                                                          : qsTr("didn't answer (%1)").arg(Texts.dnsReason(r.reason)));
             }).join("\n");
         }
         function onUnreachable(strict) {

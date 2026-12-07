@@ -72,3 +72,20 @@ function siteList(category, name) {
     default: return name;
     }
 }
+
+// Why a DNS service didn't answer the test, as a few words in brackets; codes from core/src/dns.rs
+// (NoAnswer::code). After "unreached" come the network's own words, already in the user's language.
+function dnsReason(code) {
+    const [word, rest] = split(code);
+    switch (word) {
+    case "unreached": return rest;
+    case "no-address": return qsTr("no address");
+    case "name": return qsTr("a name that can't be asked");
+    case "short": return qsTr("a DNS message cut short");
+    case "not-an-answer": return qsTr("not a DNS answer");
+    case "truncated": return qsTr("a DNS answer cut short by the server");
+    case "label": return qsTr("a badly formed DNS name");
+    case "dns-error": return qsTr("DNS error %1").arg(rest);
+    default: return code;
+    }
+}
