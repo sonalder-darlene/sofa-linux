@@ -26,6 +26,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setValue"]
         fn set_value(self: Pin<&mut Self>, key: &QString, value: &QString) -> bool;
+        /// Reads the settings again, for what a web app's window changed since (Settings, when it opens).
+        #[qinvokable]
+        fn refresh(self: Pin<&mut Self>);
         /// Whether the site of the page at `url` is switched off from ad blocking (Sofa's menu, "Ad block").
         #[qinvokable]
         #[cxx_name = "adBlockOffHere"]
@@ -232,6 +235,17 @@ impl qobject::Session {
             self.ad_block_changed();
         }
         taken
+    }
+
+    fn refresh(mut self: Pin<&mut Self>) {
+        let mut this = self.as_mut().rust_mut();
+        let ad_block_was = this.settings.get("adblock") == "true";
+        this.settings.refresh();
+        let ad_block = this.settings.get("adblock") == "true";
+        if ad_block != ad_block_was {
+            crate::ad_blocker().set_enabled(ad_block);
+            self.ad_block_changed();
+        }
     }
 
     fn ad_block_off_here(&self, url: &QString) -> bool {

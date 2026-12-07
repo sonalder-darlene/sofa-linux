@@ -48,6 +48,8 @@ BigscreenUI.ScrollablePage {
     // Shows the screen with the row `focusKey` ("engine", "open", "adblock", "history", "about"; "" for the first) in
     // focus.
     function start(focusKey) {
+        // What a web app's window changed meanwhile shows here too.
+        Session.refresh();
         revision++;
         pageSwitches.refresh();
         const rows = { engine: engineRow, open: openRow, adblock: adBlockRow, dns: dnsRow, history: historyRow,

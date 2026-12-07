@@ -119,6 +119,12 @@ impl KeyFile {
         values
     }
 
+    /// Reads what another process (a web app's window) wrote to the file since it was last read or written here,
+    /// so that [`KeyFile::get`] gives it. Writes nothing; changes made here that aren't written yet are kept.
+    pub fn refresh(&mut self) {
+        self.take_in_others();
+    }
+
     /// Takes in what another process wrote to the file since it was last read or written here, keeping the changes
     /// made here that aren't written yet.
     fn take_in_others(&mut self) {
@@ -561,6 +567,26 @@ mod tests {
         // Set back to the value this process last saw, after the other one changed it: still written.
         app.set("open_at_start", "home")?;
         assert_eq!(KeyFile::load(Some(path.clone()), SETTINGS).get("open_at_start"), "home");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+        Ok(())
+    }
+
+    #[test]
+    fn a_refresh_reads_the_other_processs_changes_and_writes_nothing() -> io::Result<()> {
+        let path = temp("refresh");
+        let mut browser = KeyFile::load(Some(path.clone()), SETTINGS);
+        let mut app = KeyFile::load(Some(path.clone()), SETTINGS);
+        browser.set("adblock", "false")?;
+        app.refresh();
+        assert_eq!(app.get("adblock"), "false");
+        app.set("video_player", "ask")?;
+        assert_eq!(browser.get("video_player"), "");
+        browser.refresh();
+        assert_eq!((browser.get("video_player"), browser.get("adblock")), ("ask", "false"));
+        // Nothing is written: a file removed meanwhile stays removed.
+        std::fs::remove_file(&path)?;
+        browser.refresh();
+        assert!(!path.exists());
         let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
         Ok(())
     }
