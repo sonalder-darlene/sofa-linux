@@ -3316,5 +3316,25 @@ When it blocks a site you need, choose Allow this site on the block screen.</sou
         <source>The file couldn&apos;t be fetched.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Only a web page can become an app.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There are as many apps as Sofa keeps: remove one first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no such app.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The app could not be removed: Sofa&apos;s data folder can&apos;t be written.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The app could not be added: Sofa&apos;s data folder can&apos;t be written.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

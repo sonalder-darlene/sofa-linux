@@ -48,3 +48,15 @@ function problem(code) {
     default: return qsTr("The file couldn't be fetched.");
     }
 }
+
+// Why a web app couldn't be added or removed; codes from app/src/webapps_object.rs.
+function app(code) {
+    switch (code) {
+    case "": return "";
+    case "not-a-page": return qsTr("Only a web page can become an app.");
+    case "too-many": return qsTr("There are as many apps as Sofa keeps: remove one first.");
+    case "no-such-app": return qsTr("There is no such app.");
+    case "remove-disk": return qsTr("The app could not be removed: Sofa's data folder can't be written.");
+    default: return qsTr("The app could not be added: Sofa's data folder can't be written.");
+    }
+}

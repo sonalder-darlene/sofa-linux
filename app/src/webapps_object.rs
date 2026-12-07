@@ -40,17 +40,17 @@ pub mod qobject {
         #[cxx_name = "reportScript"]
         fn report_script(&self) -> QString;
         /// Starts adding the page at `page_url` titled `title` as an app; `report` is what the report script
-        /// returned. "" when it began (`added` or `failed` follows), else why not, as a sentence.
+        /// returned. "" when it began (`added` or `failed` follows), else why not, as a code (`app` in texts.js).
         #[qinvokable]
         fn add(self: Pin<&mut Self>, page_url: &QString, title: &QString, report: &QString) -> QString;
-        /// Removes the app called `id`: its launcher, its icon, its data. "" when done, else why not.
+        /// Removes the app called `id`: its launcher, its icon, its data. "" when done, else why not, as a code.
         #[qinvokable]
         fn remove(self: Pin<&mut Self>, id: &QString) -> QString;
 
         /// The app `name` was added (with a launcher when `launcher`).
         #[qsignal]
         fn added(self: Pin<&mut Self>, name: QString, launcher: bool);
-        /// Adding failed: `why` as a sentence.
+        /// Adding failed: `why` as a code (`app` in texts.js).
         #[qsignal]
         fn failed(self: Pin<&mut Self>, why: QString);
         /// The list changed.
@@ -321,10 +321,10 @@ impl qobject::WebApps {
     fn add(mut self: Pin<&mut Self>, page_url: &QString, title: &QString, report: &QString) -> QString {
         let page_url = String::from(page_url);
         if !sofa_core::sites::is_web_url(&page_url) {
-            return QString::from("Only a web page can become an app.");
+            return QString::from("not-a-page");
         }
         if load_list().is_full() {
-            return QString::from("There are as many apps as Sofa keeps: remove one first.");
+            return QString::from("too-many");
         }
         let (manifest, page_icons) = read_report(&String::from(report));
         let name = webapps::clean_name(&String::from(title)).unwrap_or_else(|| {
@@ -353,14 +353,14 @@ impl qobject::WebApps {
     }
 
     fn remove(mut self: Pin<&mut Self>, id: &QString) -> QString {
-        let Some(id) = AppId::parse(&String::from(id)) else { return QString::from("There is no such app.") };
+        let Some(id) = AppId::parse(&String::from(id)) else { return QString::from("no-such-app") };
         let mut list = load_list();
         let app = match list.remove(&id) {
             Ok(Some(app)) => app,
-            Ok(None) => return QString::from("There is no such app."),
+            Ok(None) => return QString::from("no-such-app"),
             Err(error) => {
                 eprintln!("sofa-tv-browser: the list of web apps could not be written: {error}");
-                return QString::from("The app could not be removed: Sofa's data folder can't be written.");
+                return QString::from("remove-disk");
             }
         };
         if let Some(path) = launcher_path(&id).filter(|p| p.exists())
@@ -424,11 +424,12 @@ fn finish(draft: Draft, icon: Option<Fetched>, thread: &cxx_qt::CxxQtThread<qobj
     drop(queued);
 }
 
-/// Saves the app: icon, list entry, launcher. Its name and whether a launcher was written, or why it failed.
+/// Saves the app: icon, list entry, launcher. Its name and whether a launcher was written, or why it failed (a
+/// code).
 fn save(draft: &Draft, icon: Option<&Fetched>) -> Result<(String, bool), &'static str> {
-    const NO_DISK: &str = "The app could not be added: Sofa's data folder can't be written.";
+    const NO_DISK: &str = "add-disk";
     let mut list = load_list();
-    let id = list.new_id(&draft.start_url).ok_or("Only a web page can become an app.")?;
+    let id = list.new_id(&draft.start_url).ok_or("not-a-page")?;
     let dir = apps_dir().ok_or(NO_DISK)?;
     let bytes = icon.and_then(|file| file.bytes().ok());
     let icon_file = match bytes.as_deref().and_then(|b| webapps::icon_extension(b).map(|ext| (b, ext))) {

@@ -19,6 +19,7 @@ import QtWebEngine
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
+import "texts.js" as Texts
 
 T.ApplicationWindow {
     id: root
@@ -819,7 +820,7 @@ T.ApplicationWindow {
             closeMenu();
             view.runJavaScript(WebApps.reportScript(), WebEngineScript.ApplicationWorld, report => {
                 const why = WebApps.add(view.url.toString(), view.title, typeof report === "string" ? report : "");
-                notify(why !== "" ? why : qsTr("Adding as an app…"));
+                notify(why !== "" ? Texts.app(why) : qsTr("Adding as an app…"));
             });
         });
     }
@@ -831,7 +832,7 @@ T.ApplicationWindow {
                                  : qsTr("%1 is now an app in Sofa's start page").arg(name));
         }
         function onFailed(why) {
-            root.notify(why);
+            root.notify(Texts.app(why));
         }
     }
 
@@ -846,7 +847,7 @@ T.ApplicationWindow {
         tileMenu.ask(app.title, app.url, [{ text: qsTr("Remove app"), detail: qsTr("Its launcher, sign-ins and site data go too"), value: "remove" }],
             value => withPin(qsTr("Remove a web app"), false, () => {
                 const why = WebApps.remove(app.id);
-                notify(why !== "" ? why : qsTr("%1 removed").arg(app.title));
+                notify(why !== "" ? Texts.app(why) : qsTr("%1 removed").arg(app.title));
                 startPage.refresh();
                 startPage.focusFirst();
             }));
