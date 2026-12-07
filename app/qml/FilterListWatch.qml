@@ -6,6 +6,7 @@
 
 import QtQuick
 import Sofa
+import "texts.js" as Texts
 
 Item {
     id: watch
@@ -31,24 +32,24 @@ Item {
                  : qsTr("%n list(s) could not be updated", "", failed.length);
         }
         if (purpose === "stronger") {
-            return failed.length > 0 ? qsTr("List update failed. %1").arg(failed[0].error) : "";
+            return failed.length > 0 ? qsTr("List update failed. %1").arg(Texts.problem(failed[0].error)) : "";
         }
         if (!first) {
             return "";
         }
         if (purpose === "site") {
             // A Site filters list switched on: said only when its download failed (the switch went back).
-            return first.error !== "" ? qsTr("List update failed. %1").arg(first.error) : "";
+            return first.error !== "" ? qsTr("List update failed. %1").arg(Texts.problem(first.error)) : "";
         }
         if (purpose === "siteAdd") {
-            return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(first.error)
+            return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(Texts.problem(first.error))
                  : qsTr("%1 added: %n site(s)", "", first.rules).arg(first.name);
         }
         if (purpose === "add") {
-            return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(first.error)
+            return first.error !== "" ? qsTr("Couldn't add the list. %1").arg(Texts.problem(first.error))
                  : qsTr("%1 added: %n rule(s)", "", first.rules).arg(first.name);
         }
-        return first.error !== "" ? qsTr("List update failed. %1").arg(first.error)
+        return first.error !== "" ? qsTr("List update failed. %1").arg(Texts.problem(first.error))
              : qsTr("%1 updated: %n rule(s)", "", first.rules).arg(first.name);
     }
 

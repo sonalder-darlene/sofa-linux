@@ -9,6 +9,7 @@
 import QtQuick
 import QtQuick.Dialogs
 import Sofa
+import "texts.js" as Texts
 
 QtObject {
     id: transfer
@@ -99,7 +100,7 @@ QtObject {
                 transfer.say(qsTr("Getting the file…"));
                 return "";
             }
-            return problem;
+            return problem === "type-bookmarks" ? qsTr("Type the address of a settings file.") : Texts.problem(problem);
         });
     }
 
@@ -251,7 +252,7 @@ QtObject {
         }
         onFailed: (why, tooLarge) => {
             if (transfer.host.visible) {
-                choice.tell(qsTr("Import settings"), tooLarge ? transfer.refusals.large : qsTr("Couldn't get the file. %1").arg(why));
+                choice.tell(qsTr("Import settings"), tooLarge ? transfer.refusals.large : qsTr("Couldn't get the file. %1").arg(Texts.problem(why)));
             }
         }
     }

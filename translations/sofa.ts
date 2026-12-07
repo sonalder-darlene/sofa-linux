@@ -3210,4 +3210,111 @@ When it blocks a site you need, choose Allow this site on the block screen.</sou
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>texts</name>
+    <message>
+        <source>Only https:// addresses are allowed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This isn&apos;t a web address Sofa can fetch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The server sent Sofa on to an address that isn&apos;t secure (http://).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blocked by Site filters (%1).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Blocked by Site filters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The file is too large.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The server took too long to answer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t reach %1: it wasn&apos;t found or didn&apos;t answer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The server wasn&apos;t found or didn&apos;t answer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There is no network connection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There&apos;s nothing at this address.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The server refused to give the file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The server answered with an error.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t make a secure connection to the server.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be kept on this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopped because Sofa was closing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No rules found: this doesn&apos;t look like a filter list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The list couldn&apos;t be saved on this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This list is already added.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>There are too many lists; remove one first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This list has no address to download from.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This list is no longer there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Type the address of a list, such as lists.example/ads.txt.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Type the address of a list, such as lists.example/sites.txt.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Type the address of a bookmarks file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The file couldn&apos;t be fetched.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
 </TS>

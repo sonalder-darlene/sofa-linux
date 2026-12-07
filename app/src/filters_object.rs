@@ -21,7 +21,7 @@ pub mod qobject {
         fn start(self: Pin<&mut Self>);
         /// `{lists: [{id, name, enabled, rules, updated, error, bundled, stronger, downloaded, hasAddress, busy}],
         /// rules, stronger, strongerChosen, busy}`: `updated` in milliseconds since 1970 (0: never), `error` a
-        /// sentence ("" for none), `rules` at the top the number in use.
+        /// code (`problem` in texts.js, "" for none), `rules` at the top the number in use.
         #[qinvokable]
         fn state(&self) -> QString;
         /// Switches "Stronger ad blocking" (EasyList and EasyPrivacy) on or off; switched on, the lists not
@@ -35,7 +35,7 @@ pub mod qobject {
         #[cxx_name = "setEnabled"]
         fn set_enabled(self: Pin<&mut Self>, id: &QString, on: bool) -> bool;
         /// Adds the list at the address typed and downloads it. "" when the download began, else why not, as a
-        /// sentence.
+        /// code (`problem` in texts.js).
         #[qinvokable]
         fn add(self: Pin<&mut Self>, typed: &QString) -> QString;
         #[qinvokable]
@@ -76,7 +76,7 @@ pub mod qobject {
         #[qsignal]
         fn compiled(self: Pin<&mut Self>);
         /// Downloads asked for ended: `purpose` is "one", "all", "stronger" or "add", `lists` is
-        /// `[{name, rules, error}]` (`error` a sentence, "" when the list is in).
+        /// `[{name, rules, error}]` (`error` a code, "" when the list is in).
         #[qsignal]
         fn finished(self: Pin<&mut Self>, purpose: QString, lists: QString);
     }
@@ -113,7 +113,7 @@ fn list_json(list: &FilterList, downloaded: bool, busy: bool) -> Value {
         "enabled": list.enabled,
         "rules": list.rules,
         "updated": list.updated,
-        "error": list.error.as_deref().map(ListError::sentence_for).unwrap_or_default(),
+        "error": list.error.as_deref().map(|code| ListError::from_code(code).code()).unwrap_or_default(),
         "bundled": list.is_bundled(),
         "stronger": list.is_stronger(),
         "downloaded": downloaded,
@@ -128,7 +128,7 @@ fn round_json(round: &Round) -> Value {
         .iter()
         .map(|(name, result)| match result {
             Ok(rules) => json!({ "name": name, "rules": rules, "error": "" }),
-            Err(error) => json!({ "name": name, "rules": 0, "error": error.sentence() }),
+            Err(error) => json!({ "name": name, "rules": 0, "error": error.code() }),
         })
         .collect();
     Value::Array(lists)
@@ -208,10 +208,10 @@ impl qobject::FilterLists {
 
     fn add(self: Pin<&mut Self>, typed: &QString) -> QString {
         let Some(address) = fetch::typed_address(&String::from(typed)) else {
-            return QString::from("Type the address of a list, such as lists.example/ads.txt.");
+            return QString::from("type-list");
         };
         if let Err(error) = FetchRequest::new(&address, MAX_LIST_BYTES, crate::fetch::plain_http_allowed()) {
-            return QString::from(error.sentence().as_str());
+            return QString::from(error.code().as_str());
         }
         let filters = filters();
         let added = filters.store().add(&address, filters::now_ms());
@@ -221,7 +221,7 @@ impl qobject::FilterLists {
                 self.changed();
                 QString::default()
             }
-            Err(error) => QString::from(error.sentence().as_str()),
+            Err(error) => QString::from(error.code().as_str()),
         }
     }
 

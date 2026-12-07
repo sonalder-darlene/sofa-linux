@@ -383,7 +383,7 @@ impl ListFacts {
     }
 }
 
-/// Why a list couldn't be added, updated or changed, in plain words ([`ListError::sentence`] for the screen).
+/// Why a list couldn't be added, updated or changed: `Display` for a log line, [`ListError::code`] for the screens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListError {
     /// The download failed.
@@ -417,11 +417,11 @@ impl ListError {
         }
     }
 
-    /// The sentence for a stored [`ListError::code`]. Text that isn't a code (written by another version, or by
-    /// hand) gives the plain "couldn't be fetched" sentence rather than being shown as it is.
+    /// The error a stored [`ListError::code`] stands for. Text that isn't a code (written by another version, or by
+    /// hand) reads as [`FetchError::Other`], the plain "couldn't be fetched", rather than being shown as it is.
     #[must_use]
-    pub fn sentence_for(code: &str) -> String {
-        let error = match code {
+    pub fn from_code(code: &str) -> Self {
+        match code {
             "no-rules" => Self::NoRules,
             "save" => Self::Save,
             "already-added" => Self::AlreadyAdded,
@@ -429,14 +429,7 @@ impl ListError {
             "no-address" => Self::NoAddress,
             "no-such-list" => Self::NoSuchList,
             other => Self::Fetch(FetchError::from_code(other).unwrap_or(FetchError::Other)),
-        };
-        error.sentence()
-    }
-
-    /// This error as one sentence for the screen.
-    #[must_use]
-    pub fn sentence(&self) -> String {
-        fetch::sentence(&self.to_string())
+        }
     }
 }
 
@@ -1020,9 +1013,21 @@ mod tests {
         let list = store.get(&id).expect("the added list");
         assert_eq!((list.updated, list.rules, list.error.as_deref()), (2_000, 1, Some("no-rules")));
         assert_eq!(&*store.texts()[2].text, "||one.example^\n");
-        assert_eq!(ListError::sentence_for("no-rules"), "No rules found: this doesn't look like a filter list.");
-        assert_eq!(ListError::sentence_for("timed-out"), "The server took too long to answer.");
-        assert_eq!(ListError::sentence_for("<script>"), "The file couldn't be fetched.");
+        assert_eq!(ListError::from_code("no-rules"), ListError::NoRules);
+        assert_eq!(ListError::from_code("timed-out"), ListError::Fetch(FetchError::TimedOut));
+        assert_eq!(ListError::from_code("<script>"), ListError::Fetch(FetchError::Other));
+        let all = [
+            ListError::NoRules,
+            ListError::Save,
+            ListError::AlreadyAdded,
+            ListError::TooMany,
+            ListError::NoAddress,
+            ListError::NoSuchList,
+            ListError::Fetch(FetchError::Blocked("bad.example".to_owned())),
+        ];
+        for error in all {
+            assert_eq!(ListError::from_code(&error.code()), error);
+        }
         Ok(())
     }
 

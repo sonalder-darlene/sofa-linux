@@ -69,6 +69,7 @@ fn main() {
         "qml/VideoLayer.qml",
         "qml/Watch.qml",
         "qml/WindowCatcher.qml",
+        "qml/texts.js",
     ];
     let builder = CxxQtBuilder::new_qml_module(QmlModule::new("Sofa").qml_files(qml).depend("QtQuick"))
         .files([

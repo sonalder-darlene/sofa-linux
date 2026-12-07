@@ -9,6 +9,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
+import "texts.js" as Texts
 
 BigscreenUI.ScrollablePage {
     id: screen
@@ -93,7 +94,7 @@ BigscreenUI.ScrollablePage {
 
     function status(list) {
         const state = list.busy || (updatingAll && list.enabled && list.hasAddress) ? qsTr("Updating…")
-                    : list.error !== "" ? qsTr("Last update failed. %1").arg(list.error)
+                    : list.error !== "" ? qsTr("Last update failed. %1").arg(Texts.problem(list.error))
                     : list.updated > Date.now() - 60000 ? qsTr("Updated just now")
                     : list.updated > 0 ? qsTr("Updated %1").arg(ago(list.updated))
                     : list.bundled ? qsTr("Built in")
@@ -150,7 +151,7 @@ BigscreenUI.ScrollablePage {
             if (problem === "") {
                 screen.say(qsTr("Downloading the list…"));
             }
-            return problem;
+            return Texts.problem(problem);
         });
     }
 

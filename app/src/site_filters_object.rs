@@ -19,8 +19,9 @@ pub mod qobject {
 
         /// `{lists: [{id, name, source, category, enabled, rules, updated, error, downloaded, busy, size}], allowed:
         /// [site], on: [name]}`: `name` as Settings and the block screen say it, `source` the list's own name,
-        /// `updated` in milliseconds since 1970 (0: never), `error` a sentence ("" for none), `size` the gambling
-        /// list's size (0 popular, 1 more, 2 all; -1 for other lists), `on` the names of the lists that are on.
+        /// `updated` in milliseconds since 1970 (0: never), `error` a code (`problem` in texts.js, "" for none),
+        /// `size` the gambling list's size (0 popular, 1 more, 2 all; -1 for other lists), `on` the names of the lists
+        /// that are on.
         #[qinvokable]
         fn state(&self) -> QString;
         /// Switches the list `id` on or off; switched on without a copy, it is downloaded (and stays off if that
@@ -34,7 +35,7 @@ pub mod qobject {
         #[cxx_name = "setGambling"]
         fn set_gambling(self: Pin<&mut Self>, size: i32) -> bool;
         /// Adds the list at the address typed to Site filters and downloads it. "" when the download began, else
-        /// why not, as a sentence.
+        /// why not, as a code (`problem` in texts.js).
         #[qinvokable]
         fn add(self: Pin<&mut Self>, typed: &QString) -> QString;
         /// Why the site at `url` is blocked, `{site, host, list}`, or "" when it isn't.
@@ -94,7 +95,7 @@ fn list_json(list: &FilterList, downloaded: bool, busy: bool) -> Value {
         "enabled": list.enabled,
         "rules": list.rules,
         "updated": list.updated,
-        "error": list.error.as_deref().map(ListError::sentence_for).unwrap_or_default(),
+        "error": list.error.as_deref().map(|code| ListError::from_code(code).code()).unwrap_or_default(),
         "downloaded": downloaded,
         "busy": busy,
         "size": gambling_size(list),
@@ -204,10 +205,10 @@ impl qobject::SiteFilters {
 
     fn add(self: Pin<&mut Self>, typed: &QString) -> QString {
         let Some(address) = fetch::typed_address(&String::from(typed)) else {
-            return QString::from("Type the address of a list, such as lists.example/sites.txt.");
+            return QString::from("type-site-list");
         };
         if let Err(error) = FetchRequest::new(&address, MAX_LIST_BYTES, crate::fetch::plain_http_allowed()) {
-            return QString::from(error.sentence().as_str());
+            return QString::from(error.code().as_str());
         }
         let filters = filters();
         let added = filters.store().add_site(&address, filters::now_ms());
@@ -216,7 +217,7 @@ impl qobject::SiteFilters {
                 filters.download(vec![id], Purpose::SiteAdd);
                 QString::default()
             }
-            Err(error) => QString::from(error.sentence().as_str()),
+            Err(error) => QString::from(error.code().as_str()),
         }
     }
 

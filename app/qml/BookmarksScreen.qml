@@ -12,6 +12,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
+import "texts.js" as Texts
 
 BigscreenUI.Page {
     id: screen
@@ -274,7 +275,7 @@ BigscreenUI.Page {
             if (problem === "") {
                 screen.say(qsTr("Getting the file…"));
             }
-            return problem;
+            return Texts.problem(problem);
         });
     }
 
@@ -470,7 +471,7 @@ BigscreenUI.Page {
         onFailed: (why, tooLarge) => {
             if (screen.visible) {
                 choice.tell(qsTr("Nothing imported"), tooLarge ? qsTr("This file is too large to be a bookmarks file.")
-                                                             : qsTr("Couldn't get the file. %1").arg(why));
+                                                             : qsTr("Couldn't get the file. %1").arg(Texts.problem(why)));
             }
         }
     }

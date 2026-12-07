@@ -17,7 +17,7 @@ pub mod qobject {
         type BookmarkFetch = super::BookmarkFetchRust;
 
         /// Starts fetching the file at the address typed. "" when the fetch began (`fetched` or `failed` follows),
-        /// else why not, as a sentence. A fetch still under way is given up for the new one.
+        /// else why not, as a code (`problem` in texts.js). A fetch still under way is given up for the new one.
         #[qinvokable]
         fn start(self: Pin<&mut Self>, typed: &QString) -> QString;
         /// Lets go of the fetched file, once it is read.
@@ -27,7 +27,8 @@ pub mod qobject {
         /// The file is at `path` until `release` (or the next `start`).
         #[qsignal]
         fn fetched(self: Pin<&mut Self>, path: QString);
-        /// There is no file: `why` as a sentence; `too_large` when it is larger than a bookmarks file may be.
+        /// There is no file: `why` as a code (`problem` in texts.js); `too_large` when it is larger than a bookmarks
+        /// file may be.
         #[qsignal]
         fn failed(self: Pin<&mut Self>, why: QString, too_large: bool);
     }
@@ -56,12 +57,12 @@ pub struct BookmarkFetchRust {
 impl qobject::BookmarkFetch {
     fn start(mut self: Pin<&mut Self>, typed: &QString) -> QString {
         let Some(address) = typed_address(&String::from(typed)) else {
-            return QString::from("Type the address of a bookmarks file.");
+            return QString::from("type-bookmarks");
         };
         let max_bytes = u64::try_from(bookmark_file::MAX_BYTES).unwrap_or(u64::MAX);
         let request = match FetchRequest::new(&address, max_bytes, fetch::plain_http_allowed()) {
             Ok(request) => request,
-            Err(error) => return QString::from(error.sentence().as_str()),
+            Err(error) => return QString::from(error.code().as_str()),
         };
         let serial = {
             let mut this = self.as_mut().rust_mut();
@@ -83,7 +84,7 @@ impl qobject::BookmarkFetch {
                     }
                     Err(error) => {
                         let too_large = error == FetchError::TooLarge;
-                        object.as_mut().failed(QString::from(error.sentence().as_str()), too_large);
+                        object.as_mut().failed(QString::from(error.code().as_str()), too_large);
                     }
                 }
             });

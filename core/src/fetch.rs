@@ -132,9 +132,8 @@ pub enum Failure {
     Other,
 }
 
-/// Why a file wasn't fetched, in plain words: `Display` for a log line or a longer message, [`FetchError::sentence`]
-/// to show on its own (after "Couldn't add the list." and the like). [`FetchError::code`] is what is stored instead,
-/// so the words can be made again later.
+/// Why a file wasn't fetched: `Display` in plain English words for a log line, [`FetchError::code`] for the screens
+/// (which choose the words in the user's language, `app/qml/texts.js`) and for storing beside a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FetchError {
     /// Not an `https://` address.
@@ -240,26 +239,6 @@ impl FetchError {
     }
 }
 
-impl FetchError {
-    /// This error as one sentence for the screen: capital first, full stop last.
-    #[must_use]
-    pub fn sentence(&self) -> String {
-        sentence(&self.to_string())
-    }
-}
-
-/// `words` as a sentence: its first letter a capital, a full stop at the end.
-#[must_use]
-pub fn sentence(words: &str) -> String {
-    let mut chars = words.trim().chars();
-    let Some(first) = chars.next() else { return String::new() };
-    let mut out: String = first.to_uppercase().chain(chars).collect();
-    if !out.ends_with(['.', '!', '?']) {
-        out.push('.');
-    }
-    out
-}
-
 impl fmt::Display for FetchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -351,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn errors_read_as_plain_sentences() {
+    fn every_error_comes_back_from_its_code() {
         let all = [
             FetchError::NotHttps,
             FetchError::BadAddress,
@@ -372,21 +351,11 @@ mod tests {
             FetchError::Other,
         ];
         for error in &all {
-            let text = error.sentence();
-            assert!(text.starts_with(char::is_uppercase), "{text}");
-            assert!(text.ends_with('.') && !error.to_string().ends_with('.'), "{text}");
-            assert!(!text.contains("ERR_") && !text.contains("Error"), "{text}");
-            // Stored as a code, the same sentence comes back.
             assert_eq!(FetchError::from_code(&error.code()).as_ref(), Some(error));
         }
-        assert_eq!(
-            FetchError::Unreachable("lists.example".to_owned()).sentence(),
-            "Couldn't reach lists.example: it wasn't found or didn't answer."
-        );
-        assert_eq!(FetchError::Blocked("bad.example".to_owned()).sentence(), "Blocked by Site filters (bad.example).");
-        assert_eq!(sentence(" no rules found "), "No rules found.");
-        assert_eq!(sentence("done!"), "Done!");
-        assert_eq!(sentence(""), "");
+        // The screens (app/qml/texts.js) split a code at its first space: the word, then the host.
+        assert_eq!(FetchError::Unreachable("lists.example".to_owned()).code(), "unreachable lists.example");
+        assert_eq!(FetchError::Blocked(String::new()).code(), "blocked ");
     }
 
     #[test]
