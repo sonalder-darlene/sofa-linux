@@ -447,6 +447,18 @@ pub fn read_opened(plain: &[u8], now: i64) -> Result<Backup, BackupError> {
     }
 }
 
+/// A missing version is the first one. A number past [`VERSION`] (`2`, `2.0`) is [`BackupError::Newer`]; any
+/// other value that isn't a whole number from 0 to [`VERSION`] (`"1"`, `-1`, `0.5`) is not a file Sofa wrote.
+fn check_version(version: Option<&Value>) -> Result<(), BackupError> {
+    let Some(v) = version else { return Ok(()) };
+    match v.as_i64() {
+        Some(n) if (0..=VERSION).contains(&n) => Ok(()),
+        // VERSION is small: exact as a float.
+        _ if v.as_f64().is_some_and(|n| n > VERSION as f64) => Err(BackupError::Newer),
+        _ => Err(BackupError::NotSettings),
+    }
+}
+
 fn read_part(bytes: &[u8], outer: bool, now: i64) -> Result<Opened, BackupError> {
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_BYTES {
         return Err(BackupError::TooLarge);
@@ -455,9 +467,7 @@ fn read_part(bytes: &[u8], outer: bool, now: i64) -> Result<Opened, BackupError>
     if o.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return Err(BackupError::NotSettings);
     }
-    if o.get("version").and_then(Value::as_i64).unwrap_or(0) > VERSION {
-        return Err(BackupError::Newer);
-    }
+    check_version(o.get("version"))?;
     if let Some(e) = o.get("encryption").filter(|e| !e.is_null()) {
         let text = |key: &str| e.get(key).and_then(Value::as_str).unwrap_or_default();
         // Encrypted twice is not a file Sofa writes.
@@ -1068,6 +1078,13 @@ mod tests {
             ("[]", BackupError::NotSettings),
             (r#"{"format":"bookmarks","version":1}"#, BackupError::NotSettings),
             (r#"{"format":"sofa-settings","version":2}"#, BackupError::Newer),
+            (r#"{"format":"sofa-settings","version":2.0}"#, BackupError::Newer),
+            (r#"{"format":"sofa-settings","version":1e300}"#, BackupError::Newer),
+            (r#"{"format":"sofa-settings","version":"2"}"#, BackupError::NotSettings),
+            (r#"{"format":"sofa-settings","version":"1"}"#, BackupError::NotSettings),
+            (r#"{"format":"sofa-settings","version":-1}"#, BackupError::NotSettings),
+            (r#"{"format":"sofa-settings","version":0.5}"#, BackupError::NotSettings),
+            (r#"{"format":"sofa-settings","version":null}"#, BackupError::NotSettings),
             (
                 r#"{"format":"sofa-settings","version":1,"encryption":{"kdf":"scrypt","cipher":"AES-256-GCM"}}"#,
                 BackupError::NotSettings,
@@ -1082,6 +1099,10 @@ mod tests {
             r#"{"format":"sofa-settings","settings":[],"bookmarks":{"a":1},"quick_access":[1,{"url":3}],"folders":null}"#,
         );
         assert_eq!(b, Backup::default());
+        // A whole version up to this one, or none, is read.
+        for version in ["", r#","version":0"#, r#","version":1"#] {
+            assert_eq!(parse(&format!(r#"{{"format":"sofa-settings"{version}}}"#)), Backup::default(), "{version}");
+        }
     }
 
     #[test]
