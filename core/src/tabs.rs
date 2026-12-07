@@ -139,7 +139,7 @@ impl<T: Copy + Eq + Hash> TabList<T> {
             .iter()
             .copied()
             .filter(|t| live(*t))
-            .map(|t| (self.left_at.get(&t).copied().unwrap_or(now) + rest_ms - now).max(0))
+            .map(|t| rest_ms.saturating_sub(now.saturating_sub(self.left_at.get(&t).copied().unwrap_or(now))).max(0))
             .min()
     }
 
@@ -326,6 +326,9 @@ mod tests {
         assert_eq!(l.rested(10_000, 11_000, |_| true), [0]);
         assert_eq!(l.next_rest(10_000, 11_000, |t| t == 1), Some(4_000));
         assert_eq!(l.next_rest(10_000, 11_000, |_| false), None);
+        // The longest rest time waits as long as it can, without overflowing.
+        assert_eq!(l.next_rest(i64::MAX, 11_000, |t| t == 1), Some(i64::MAX - 6_000));
+        assert!(l.rested(i64::MAX, 11_000, |_| true).is_empty());
     }
 
     #[test]

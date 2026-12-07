@@ -393,13 +393,18 @@ pub struct TabOrderRust {
 impl Default for TabOrderRust {
     fn default() -> Self {
         // A development aid, as on Android: SOFA_TAB_REST_SECONDS shortens the ten minutes to see unloading at work.
-        let rest_ms = std::env::var("SOFA_TAB_REST_SECONDS")
-            .ok()
-            .and_then(|s| s.parse::<i64>().ok())
-            .filter(|s| *s > 0)
-            .map_or(tabs::REST_MS, |s| s * 1000);
+        let rest_ms = rest_ms_from(std::env::var("SOFA_TAB_REST_SECONDS").ok().as_deref());
         Self { list: tabs::TabList::new(tabs::MAX_TABS), started: Instant::now(), rest_ms }
     }
+}
+
+/// How long a tab rests before it is unloaded, from a number of seconds: the usual ten minutes when there is no
+/// positive number, the longest time when the number is too large to count in milliseconds.
+fn rest_ms_from(seconds: Option<&str>) -> i64 {
+    seconds
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .filter(|s| *s > 0)
+        .map_or(tabs::REST_MS, |s| s.saturating_mul(1000))
 }
 
 impl TabOrderRust {
@@ -463,5 +468,22 @@ impl qobject::TabOrder {
         self.list
             .next_rest(self.rest_ms, self.now(), |t| live.contains(&t))
             .map_or(-1, |ms| i32::try_from(ms).unwrap_or(i32::MAX))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rest_time_is_read_from_seconds_and_never_overflows() {
+        assert_eq!(rest_ms_from(None), tabs::REST_MS);
+        assert_eq!(rest_ms_from(Some("")), tabs::REST_MS);
+        assert_eq!(rest_ms_from(Some("ten")), tabs::REST_MS);
+        assert_eq!(rest_ms_from(Some("0")), tabs::REST_MS);
+        assert_eq!(rest_ms_from(Some("-5")), tabs::REST_MS);
+        assert_eq!(rest_ms_from(Some("30")), 30_000);
+        assert_eq!(rest_ms_from(Some(&i64::MAX.to_string())), i64::MAX);
+        assert_eq!(rest_ms_from(Some("9223372036854776")), i64::MAX);
     }
 }
