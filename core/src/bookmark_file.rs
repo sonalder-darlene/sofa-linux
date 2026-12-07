@@ -383,6 +383,9 @@ fn date(value: &str, now: i64) -> Option<i64> {
     Some(ms.min(now))
 }
 
+/// How many bytes after a `&` may hold the `;` that ends its entity (the longest, `&#x10FFFF;`, needs nine).
+const ENTITY_WINDOW: usize = 10;
+
 /// Decodes `&amp;`, `&#38;`, `&#x26;` and the few named entities hand-made files use.
 fn decode(text: &str) -> String {
     if !text.contains('&') {
@@ -394,7 +397,10 @@ fn decode(text: &str) -> String {
         out.push_str(&rest[..amp]);
         let after = &rest[amp + 1..];
         // Only the next ten bytes can hold the `;`: looking further would rescan the rest of the text at every `&`.
-        let decoded = after.bytes().take(10).position(|b| b == b';').and_then(|semi| {
+        let window = &after.as_bytes()[..after.len().min(ENTITY_WINDOW)];
+        #[cfg(test)]
+        tests::BYTES_LOOKED_AT.with(|n| n.set(n.get() + window.len()));
+        let decoded = window.iter().position(|&b| b == b';').and_then(|semi| {
             let e = &after[..semi];
             let c = if let Some(hex) = e.strip_prefix("#x").or_else(|| e.strip_prefix("#X")) {
                 u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).filter(|c| *c != '\0').map(String::from)
@@ -448,7 +454,14 @@ fn escape(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
+
+    thread_local! {
+        /// The bytes `decode` searched for a `;` on this thread.
+        pub(super) static BYTES_LOOKED_AT: Cell<usize> = const { Cell::new(0) };
+    }
 
     const NOW: i64 = 1_800_000_000_000;
 
@@ -647,14 +660,15 @@ mod tests {
 
     #[test]
     fn many_ampersands_without_a_semicolon_decode_in_linear_time() {
-        // Linear, this takes milliseconds even on a busy machine; rescanning the rest at every `&` would take hours.
-        // The wide gap keeps the test from failing under load, and the thread keeps a slow decode from hanging it.
-        let text = "&".repeat(2_000_000);
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(decode(&text) == text);
-        });
-        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)), Ok(true));
+        // Counts the bytes searched for a `;` instead of timing the decode, so a busy machine can't fail it: a
+        // bounded look after each `&` stays under ten bytes per `&`, rescanning the rest of the text would look at
+        // n²/2 (50 million here).
+        let n = 10_000;
+        let text = "&".repeat(n);
+        BYTES_LOOKED_AT.with(|looked| looked.set(0));
+        assert_eq!(decode(&text), text);
+        let looked = BYTES_LOOKED_AT.with(Cell::get);
+        assert!(looked <= ENTITY_WINDOW * n, "{looked} bytes looked at for {n} ampersands");
     }
 
     #[test]
