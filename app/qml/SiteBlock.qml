@@ -7,6 +7,7 @@
 
 import QtQuick
 import Sofa
+import "texts.js" as Texts
 
 Item {
     id: block
@@ -34,7 +35,7 @@ Item {
             main.closeMenu();
         }
         dialog.ask(qsTr("Sofa blocked this site"),
-                   qsTr("%1 is on the %2 list in Site filters.").arg(why.site).arg(why.list),
+                   qsTr("%1 is on the %2 list in Site filters.").arg(why.site).arg(Texts.siteList(why.category, why.list)),
                    [{ text: qsTr("Go back"), value: "back" }, { text: qsTr("Allow this site"), value: "allow" }],
                    answer => {
             if (answer === "allow") {

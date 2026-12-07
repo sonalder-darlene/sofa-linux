@@ -103,7 +103,7 @@ BigscreenUI.ScrollablePage {
         }
         const parts = [];
         if (list.category) {
-            parts.push(list.source);
+            parts.push(list.name);
         }
         if (note) {
             parts.push(note);
@@ -124,7 +124,7 @@ BigscreenUI.ScrollablePage {
             return;
         }
         if (!list.enabled && confirm) {
-            choice.ask(list.name, confirm, [{ text: qsTr("Turn on"), value: true }, { text: qsTr("Cancel"), value: false }],
+            choice.ask(Texts.siteList(list.category, list.name), confirm, [{ text: qsTr("Turn on"), value: true }, { text: qsTr("Cancel"), value: false }],
                        yes => {
                 if (yes) {
                     SiteFilters.setOn(list.id, true);

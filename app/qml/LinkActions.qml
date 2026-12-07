@@ -8,6 +8,7 @@
 import QtQuick
 import QtWebEngine
 import Sofa
+import "texts.js" as Texts
 
 Item {
     id: actions
@@ -95,8 +96,8 @@ Item {
             return false;
         }
         const why = JSON.parse(listed);
-        main.notify(download ? qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(why.list)
-                             : qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't open it in another app.").arg(why.site).arg(why.list));
+        main.notify(download ? qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(Texts.siteList(why.category, why.list))
+                             : qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't open it in another app.").arg(why.site).arg(Texts.siteList(why.category, why.list)));
         return true;
     }
 

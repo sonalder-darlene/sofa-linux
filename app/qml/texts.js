@@ -60,3 +60,15 @@ function app(code) {
     default: return qsTr("The app could not be added: Sofa's data folder can't be written.");
     }
 }
+
+// What a Site filters list is called on the screens: a category by its own words, a list the user added by its
+// own name. `category` is the category's id from core/src/site_filters.rs, "" for a list the user added.
+function siteList(category, name) {
+    switch (category) {
+    case "site-adult": return qsTr("Adult sites");
+    case "site-gambling": return qsTr("Gambling");
+    case "site-unsafe": return qsTr("Unsafe sites");
+    case "site-drugs": return qsTr("Drugs");
+    default: return name;
+    }
+}

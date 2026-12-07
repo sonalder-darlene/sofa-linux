@@ -3336,5 +3336,21 @@ When it blocks a site you need, choose Allow this site on the block screen.</sou
         <source>The app could not be added: Sofa&apos;s data folder can&apos;t be written.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Adult sites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Gambling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsafe sites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Drugs</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

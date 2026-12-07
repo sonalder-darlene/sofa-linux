@@ -8,6 +8,7 @@
 import QtQuick
 import QtWebEngine
 import Sofa
+import "texts.js" as Texts
 
 Item {
     id: list
@@ -44,7 +45,7 @@ Item {
         if (siteBlocked !== "") {
             const why = JSON.parse(siteBlocked);
             request.cancel();
-            main.notify(qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(why.list));
+            main.notify(qsTr("%1 is on the %2 list in Site filters, so Sofa doesn't download from it.").arg(why.site).arg(Texts.siteList(why.category, why.list)));
             return;
         }
         const folder = DownloadFiles.folder();

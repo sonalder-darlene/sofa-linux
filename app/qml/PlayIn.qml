@@ -7,6 +7,7 @@
 import QtQuick
 import QtWebEngine
 import Sofa
+import "texts.js" as Texts
 
 Item {
     id: playIn
@@ -87,7 +88,7 @@ Item {
     property var checking: null
 
     function tellBlocked(why) {
-        main.notify(qsTr("This video comes from %1, which is on the %2 list in Site filters.").arg(why.site).arg(why.list));
+        main.notify(qsTr("This video comes from %1, which is on the %2 list in Site filters.").arg(why.site).arg(Texts.siteList(why.category, why.list)));
     }
 
     Connections {

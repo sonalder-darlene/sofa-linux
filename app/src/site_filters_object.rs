@@ -17,11 +17,11 @@ pub mod qobject {
         #[qml_singleton]
         type SiteFilters = super::SiteFiltersRust;
 
-        /// `{lists: [{id, name, source, category, enabled, rules, updated, error, downloaded, busy, size}], allowed:
-        /// [site], on: [name]}`: `name` as Settings and the block screen say it, `source` the list's own name,
-        /// `updated` in milliseconds since 1970 (0: never), `error` a code (`problem` in texts.js, "" for none),
-        /// `size` the gambling list's size (0 popular, 1 more, 2 all; -1 for other lists), `on` the names of the lists
-        /// that are on.
+        /// `{lists: [{id, name, category, enabled, rules, updated, error, downloaded, busy, size}], allowed: [site],
+        /// on: [{category, name}]}`: `name` the list's own name, `category` the category's id ("" for a list the
+        /// user added; `siteList` in texts.js names it), `updated` in milliseconds since 1970 (0: never), `error` a
+        /// code (`problem` in texts.js, "" for none), `size` the gambling list's size (0 popular, 1 more, 2 all; -1 for
+        /// other lists), `on` the lists that are on.
         #[qinvokable]
         fn state(&self) -> QString;
         /// Switches the list `id` on or off; switched on without a copy, it is downloaded (and stays off if that
@@ -38,7 +38,7 @@ pub mod qobject {
         /// why not, as a code (`problem` in texts.js).
         #[qinvokable]
         fn add(self: Pin<&mut Self>, typed: &QString) -> QString;
-        /// Why the site at `url` is blocked, `{site, host, list}`, or "" when it isn't.
+        /// Why the site at `url` is blocked, `{site, host, list, category}`, or "" when it isn't.
         #[qinvokable]
         fn listed(&self, url: &QString) -> QString;
         /// Lets the site of `url` through, until private browsing ends when `in_private`. Returns the site ("" for
@@ -50,8 +50,8 @@ pub mod qobject {
         #[cxx_name = "blockAgain"]
         fn block_again(self: Pin<&mut Self>, site: &QString);
         /// Whether the video the frames' `answers` name (as `Players` reads them), on the page at `page`, may go to
-        /// another player: "" yes, `{site, host, list}` no, or "wait" while Sofa looks where its address leads
-        /// (redirects, a playlist's variants and segments); `videoChecked` then answers.
+        /// another player: "" yes, `{site, host, list, category}` no, or "wait" while Sofa looks where its address
+        /// leads (redirects, a playlist's variants and segments); `videoChecked` then answers.
         #[qinvokable]
         #[cxx_name = "checkVideo"]
         fn check_video(self: Pin<&mut Self>, answers: &QString, page: &QString) -> QString;
@@ -59,7 +59,7 @@ pub mod qobject {
         /// The allowed sites changed.
         #[qsignal]
         fn changed(self: Pin<&mut Self>);
-        /// The answer to `checkVideo` for `answers`: "" or `{site, host, list}`.
+        /// The answer to `checkVideo` for `answers`: "" or `{site, host, list, category}`.
         #[qsignal]
         #[cxx_name = "videoChecked"]
         fn video_checked(self: Pin<&mut Self>, answers: QString, blocked: QString);
@@ -89,9 +89,8 @@ pub struct SiteFiltersRust;
 fn list_json(list: &FilterList, downloaded: bool, busy: bool) -> Value {
     json!({
         "id": list.id,
-        "name": site_filters::list_name(list),
-        "source": list.name,
-        "category": site_filters::is_category(&list.id),
+        "name": list.name,
+        "category": category_of(&list.id),
         "enabled": list.enabled,
         "rules": list.rules,
         "updated": list.updated,
@@ -108,8 +107,15 @@ fn gambling_size(list: &FilterList) -> i64 {
     size.and_then(|size| i64::try_from(size).ok()).unwrap_or(-1)
 }
 
+/// `id` when it is one of the Site filters categories, which the screens name in the user's language (`siteList` in
+/// texts.js); "" for a list the user added.
+fn category_of(id: &str) -> &str {
+    if site_filters::is_category(id) { id } else { "" }
+}
+
 fn blocked_json(blocked: &Blocked) -> QString {
-    text(&json!({ "site": blocked.site, "host": blocked.host, "list": blocked.list }))
+    let category = category_of(&blocked.list_id);
+    text(&json!({ "site": blocked.site, "host": blocked.host, "list": blocked.list, "category": category }))
 }
 
 /// How much of a video's address is read to see where it leads: a playlist is smaller, a video file is cut off.
@@ -132,7 +138,8 @@ fn peek(address: &str) -> Result<Option<(String, String)>, Blocked> {
         }
         Err(FetchError::Blocked(host)) => {
             let at = if host.is_empty() { address.to_owned() } else { format!("https://{host}/") };
-            Err(crate::site_filter().listed(&at).unwrap_or(Blocked { site: host.clone(), host, list: String::new() }))
+            let unknown = Blocked { site: host.clone(), host, list: String::new(), list_id: String::new() };
+            Err(crate::site_filter().listed(&at).unwrap_or(unknown))
         }
         Err(_) => Ok(None),
     }
@@ -177,8 +184,11 @@ impl qobject::SiteFilters {
             .iter()
             .map(|list| list_json(list, store.is_downloaded(&list.id), filters.is_busy(&list.id)))
             .collect();
-        let on: Vec<String> =
-            sites.iter().filter(|list| list.enabled).map(|list| site_filters::list_name(list)).collect();
+        let on: Vec<Value> = sites
+            .iter()
+            .filter(|list| list.enabled)
+            .map(|list| json!({ "category": category_of(&list.id), "name": list.name }))
+            .collect();
         text(&json!({ "lists": lists, "allowed": crate::site_filter().allowed_sites(), "on": on }))
     }
 

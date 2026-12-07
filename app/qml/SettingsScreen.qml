@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.bigscreen.ui as BigscreenUI
 import Sofa
+import "texts.js" as Texts
 
 BigscreenUI.ScrollablePage {
     id: screen
@@ -101,7 +102,7 @@ BigscreenUI.ScrollablePage {
     readonly property string sitesValue: sitesOn(revision)
     function sitesOn(revision) {
         const on = JSON.parse(SiteFilters.state()).on;
-        return on.length === 0 ? qsTr("Off") : on.length <= 2 ? on.join(", ") : qsTr("%1 on").arg(on.length);
+        return on.length === 0 ? qsTr("Off") : on.length <= 2 ? on.map(l => Texts.siteList(l.category, l.name)).join(", ") : qsTr("%1 on").arg(on.length);
     }
 
     function setAutoUpdateLists(on) {

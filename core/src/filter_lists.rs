@@ -564,7 +564,7 @@ impl ListStore {
             .filter_map(|l| {
                 let bytes = std::fs::read(self.text_file(&l.id)?).ok()?;
                 let text = Cow::Owned(String::from_utf8_lossy(&bytes).into_owned());
-                Some((ListText { id: l.id.clone(), text, format: ListFormat::Hosts }, site_filters::list_name(l)))
+                Some((ListText { id: l.id.clone(), text, format: ListFormat::Hosts }, l.name.clone()))
             })
             .collect()
     }

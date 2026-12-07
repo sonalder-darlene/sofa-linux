@@ -85,24 +85,6 @@ pub fn is_category(id: &str) -> bool {
     CATEGORIES.contains(&id)
 }
 
-/// What a category is called in Settings and on the block screen.
-#[must_use]
-pub fn category_name(id: &str) -> Option<&'static str> {
-    match id {
-        ADULT => Some("Adult sites"),
-        GAMBLING => Some("Gambling"),
-        UNSAFE => Some("Unsafe sites"),
-        DRUGS => Some("Drugs"),
-        _ => None,
-    }
-}
-
-/// What `list` is called where a site is blocked: its category, or the list's own name.
-#[must_use]
-pub fn list_name(list: &FilterList) -> String {
-    category_name(&list.id).map_or_else(|| list.name.clone(), str::to_owned)
-}
-
 /// Which of the gambling list's sizes `url` is (0 popular, 1 more, 2 all), if any.
 #[must_use]
 pub fn gambling_size(url: &str) -> Option<usize> {
@@ -228,7 +210,7 @@ impl SiteSet {
 pub struct SiteList {
     /// The list's id in the store.
     pub id: String,
-    /// What the block screen calls it ([`list_name`]).
+    /// The list's own name. The screens call a category by its own words instead (`app/qml/texts.js`).
     pub name: String,
     /// Its domains.
     pub sites: SiteSet,
@@ -241,8 +223,11 @@ pub struct Blocked {
     pub site: String,
     /// The host of the address itself, as it was asked for.
     pub host: String,
-    /// The list that names it ([`list_name`]).
+    /// The list that names it: its own name.
     pub list: String,
+    /// That list's id in the store: one of [`CATEGORIES`], which the screens name in the user's language, or a
+    /// list the user added ("" when no list is known).
+    pub list_id: String,
 }
 
 /// The sites let through from the block screen, by registrable domain. Kept in a small text file, one domain per
@@ -489,15 +474,16 @@ impl SiteFilter {
     #[must_use]
     pub fn listed(&self, url: &str) -> Option<Blocked> {
         let host = host_of(url)?;
-        let list = {
+        let (list, list_id) = {
             let lists = self.lists();
-            lists.as_ref()?.iter().find(|l| l.sites.blocks(&host))?.name.clone()
+            let found = lists.as_ref()?.iter().find(|l| l.sites.blocks(&host))?;
+            (found.name.clone(), found.id.clone())
         };
         if self.allowlist().contains(&host) {
             return None;
         }
         let site = site_of_host(&host).unwrap_or_else(|| host.clone());
-        Some(Blocked { site, host, list })
+        Some(Blocked { site, host, list, list_id })
     }
 
     /// The first of `urls` Site filters block, with why.
@@ -643,12 +629,14 @@ mod tests {
 
     #[test]
     fn listed_names_the_site_and_the_list_for_pages_and_their_parts() {
-        let filter = filter(&[("site-gambling", "Gambling", "bet365.com\n"), ("u1", "My list", "casino.example\n")]);
+        let filter =
+            filter(&[("site-gambling", "HaGeZi Gambling", "bet365.com\n"), ("u1", "My list", "casino.example\n")]);
         let blocked = filter.listed("https://www.bet365.com/en/").expect("listed");
         assert_eq!(
-            (blocked.site.as_str(), blocked.host.as_str(), blocked.list.as_str()),
-            ("bet365.com", "www.bet365.com", "Gambling")
+            (blocked.site.as_str(), blocked.host.as_str(), blocked.list.as_str(), blocked.list_id.as_str()),
+            ("bet365.com", "www.bet365.com", "HaGeZi Gambling", GAMBLING)
         );
+        assert_eq!(filter.listed("https://casino.example/").map(|b| b.list_id), Some("u1".to_owned()));
         assert_eq!(filter.listed("http://img.casino.example:8080/a.png").map(|b| b.list), Some("My list".to_owned()));
         assert_eq!(filter.listed("wss://casino.example/socket").map(|b| b.site), Some("casino.example".to_owned()));
         assert!(filter.listed("https://example.com/").is_none());
@@ -747,11 +735,6 @@ mod tests {
         );
         assert_eq!(lists[1].url.as_deref().and_then(gambling_size), Some(1));
         assert_eq!(gambling_size(GAMBLING_URLS[2]), Some(2));
-        assert_eq!(list_name(&lists[0]), "Adult sites");
-        let mut own = lists[0].clone();
-        own.id = "u1".to_owned();
-        own.name = "My list".to_owned();
-        assert_eq!(list_name(&own), "My list");
         assert!(is_category(DRUGS) && !is_category("u1"));
     }
 
