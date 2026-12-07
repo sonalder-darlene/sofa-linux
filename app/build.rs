@@ -70,7 +70,7 @@ fn main() {
         "qml/Watch.qml",
         "qml/WindowCatcher.qml",
     ];
-    CxxQtBuilder::new_qml_module(QmlModule::new("Sofa").qml_files(qml).depend("QtQuick"))
+    let builder = CxxQtBuilder::new_qml_module(QmlModule::new("Sofa").qml_files(qml).depend("QtQuick"))
         .files([
             "src/arrange_object.rs",
             "src/backdrop_object.rs",
@@ -120,10 +120,24 @@ fn main() {
         .qt_module("WebEngineQuick")
         .qt_module("DBus")
         // For Custom DNS's own questions and the PIN's hash (QPasswordDigestor).
-        .qt_module("Network")
-        .build();
-    // The settings backup's password protection (PBKDF2 and AES-GCM), from the system's crypto library: from the
-    // folder CMake found it in (SOFA_LIBCRYPTO_DIR), else from the linker's own search path.
+        .qt_module("Network");
+    // The settings backup's password protection (PBKDF2 and AES-GCM), from the system's crypto library: its headers
+    // and the library itself from the folders CMake found them in (SOFA_OPENSSL_INCLUDE_DIR, SOFA_LIBCRYPTO_DIR),
+    // else from the compiler's and the linker's own search paths.
+    println!("cargo::rerun-if-env-changed=SOFA_OPENSSL_INCLUDE_DIR");
+    // A plain search path for the compiler: `include_dir` would copy the whole folder (often /usr/include) into the
+    // crate's exported headers.
+    let builder = match env::var_os("SOFA_OPENSSL_INCLUDE_DIR").filter(|d| !d.is_empty()) {
+        // SAFETY: `cc_builder` is unsafe only because the closure could change any of the build's settings; this
+        // one adds a single include folder and leaves the rest as cxx-qt set it.
+        Some(dir) => unsafe {
+            builder.cc_builder(|cc| {
+                cc.include(&dir);
+            })
+        },
+        None => builder,
+    };
+    builder.build();
     println!("cargo::rerun-if-env-changed=SOFA_LIBCRYPTO_DIR");
     if let Some(dir) = env::var_os("SOFA_LIBCRYPTO_DIR").filter(|d| !d.is_empty()) {
         println!("cargo::rustc-link-search=native={}", Path::new(&dir).display());
