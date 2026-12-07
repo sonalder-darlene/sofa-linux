@@ -49,6 +49,10 @@ Awake::~Awake()
 
 void Awake::setWanted(bool wanted)
 {
+    // Each new video asks again: a way that failed once (a desktop still starting) may answer now.
+    if (wanted && !m_wanted) {
+        m_noWay = false;
+    }
     m_wanted = wanted;
     settle();
 }

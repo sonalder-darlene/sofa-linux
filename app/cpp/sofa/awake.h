@@ -47,7 +47,7 @@ private:
     quint32 m_cookie = 0;
     // The portal's request object: closing it releases.
     QString m_request;
-    // No way worked: asked once per run, not at every video.
+    // No way worked: asked again only when the next video starts, not at every change.
     bool m_noWay = false;
 };
 
