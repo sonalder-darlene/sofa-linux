@@ -44,6 +44,9 @@ set(SOFA_BIGSCREEN_UI_TAG v0.1.0)
 set(SOFA_BIGSCREEN_UI AUTO CACHE STRING "Build KDE's bigscreen-ui with Sofa: AUTO (when the system has none), ON or OFF")
 set(SOFA_BIGSCREEN_UI_SOURCE "" CACHE PATH "A bigscreen-ui source tree to build; bigscreen-ui/ in the source tree is found by itself")
 set(_bigscreen_ui_search "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}")
+# Where KDE's build rules put a QML module installed under the same prefix as Sofa: /app/lib/qml in a Flatpak, which
+# builds bigscreen-ui as a module of its own before Sofa.
+list(APPEND _bigscreen_ui_search "${CMAKE_INSTALL_FULL_LIBDIR}/qml")
 foreach(_var QML_IMPORT_PATH QML2_IMPORT_PATH)
     if(DEFINED ENV{${_var}})
         string(REPLACE ":" ";" _paths "$ENV{${_var}}")
