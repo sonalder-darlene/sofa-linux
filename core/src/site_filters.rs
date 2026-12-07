@@ -22,6 +22,7 @@ use url::Url;
 
 use crate::filter_lists::FilterList;
 use crate::settings::write_replacing;
+use crate::shared_file;
 use crate::sites;
 
 /// Adult sites (HaGeZi NSFW).
@@ -250,6 +251,8 @@ pub struct Blocked {
 pub struct SiteAllowlist {
     path: Option<PathBuf>,
     stored: BTreeSet<String>,
+    // The same, as the file held them when last read or written (another Sofa process writes it too).
+    on_disk: BTreeSet<String>,
     private: HashSet<String>,
 }
 
@@ -259,8 +262,16 @@ impl SiteAllowlist {
     #[must_use]
     pub fn load(path: Option<PathBuf>) -> Self {
         let text = path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let stored = text.lines().filter_map(site_of_line).take(MAX_ALLOWED).collect();
-        Self { path, stored, private: HashSet::new() }
+        let stored = parse_allowed(&text);
+        Self { path, on_disk: stored.clone(), stored, private: HashSet::new() }
+    }
+
+    /// Takes in what another process wrote since the file was last read or written here ([`crate::shared_file`]).
+    fn take_in_others(&mut self) {
+        let Some(text) = self.path.as_deref().and_then(shared_file::read_now) else { return };
+        let theirs = parse_allowed(&text);
+        self.stored = shared_file::merge_set(&self.on_disk, &self.stored, theirs.clone());
+        self.on_disk = theirs;
     }
 
     /// Whether the site `host` is on was let through.
@@ -279,7 +290,10 @@ impl SiteAllowlist {
         let Some(site) = site_of_host(host) else { return Ok(None) };
         if private {
             self.private.insert(site.clone());
-        } else if self.stored.len() < MAX_ALLOWED && self.stored.insert(site.clone()) {
+            return Ok(Some(site));
+        }
+        self.take_in_others();
+        if self.stored.len() < MAX_ALLOWED && self.stored.insert(site.clone()) {
             self.save()?;
         }
         Ok(Some(site))
@@ -292,6 +306,7 @@ impl SiteAllowlist {
     ///
     /// The file can't be written; the sites are let through all the same until Sofa ends.
     pub fn allow_all<'a>(&mut self, hosts: impl IntoIterator<Item = &'a str>) -> io::Result<usize> {
+        self.take_in_others();
         let before = self.stored.len();
         for site in hosts.into_iter().filter_map(site_of_host) {
             if self.stored.len() >= MAX_ALLOWED {
@@ -312,6 +327,7 @@ impl SiteAllowlist {
     ///
     /// The file can't be written; the site is blocked all the same until Sofa ends.
     pub fn remove(&mut self, site: &str) -> io::Result<bool> {
+        self.take_in_others();
         if !self.stored.remove(site) {
             return Ok(false);
         }
@@ -329,15 +345,22 @@ impl SiteAllowlist {
         self.stored.iter().map(String::as_str)
     }
 
-    fn save(&self) -> io::Result<()> {
+    fn save(&mut self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         let mut text = String::new();
         for site in &self.stored {
             text.push_str(site);
             text.push('\n');
         }
-        write_replacing(path, text.as_bytes())
+        write_replacing(path, text.as_bytes())?;
+        self.on_disk.clone_from(&self.stored);
+        Ok(())
     }
+}
+
+/// The sites a file of allowed sites names, at most [`MAX_ALLOWED`].
+fn parse_allowed(text: &str) -> BTreeSet<String> {
+    text.lines().filter_map(site_of_line).take(MAX_ALLOWED).collect()
 }
 
 /// The registrable domain of `host`, in lower case.
@@ -694,6 +717,23 @@ mod tests {
         let read = SiteAllowlist::load(Some(path.clone()));
         assert_eq!(read.stored().collect::<Vec<_>>(), ["192.168.1.1", "example.com", "example.net"]);
         assert!(read.contains("a.b.example.com") && !read.contains("private.example"));
+        std::fs::remove_file(&path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn two_processes_keep_each_others_allowed_sites() -> io::Result<()> {
+        let path = temp_file("two");
+        let mut browser = SiteAllowlist::load(Some(path.clone()));
+        browser.allow("both.example", false)?;
+        let mut app = SiteAllowlist::load(Some(path.clone()));
+        app.allow("app.example", false)?;
+        browser.allow("browser.example", false)?;
+        // Blocked again in one window, it isn't let through again by the other's next write.
+        browser.remove("app.example")?;
+        app.allow("later.example", false)?;
+        let read = SiteAllowlist::load(Some(path.clone()));
+        assert_eq!(read.stored().collect::<Vec<_>>(), ["both.example", "browser.example", "later.example"]);
         std::fs::remove_file(&path)?;
         Ok(())
     }

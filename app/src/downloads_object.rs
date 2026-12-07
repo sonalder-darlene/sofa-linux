@@ -61,6 +61,7 @@ pub mod qobject {
     }
 }
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use cxx_qt_lib::QString;
@@ -70,9 +71,13 @@ use sofa_core::sites;
 
 use crate::paths;
 
-/// State behind [`qobject::DownloadFiles`]: none, the folder and the list file are read when asked.
+/// State behind [`qobject::DownloadFiles`]: the folder and the list file are read when asked. A web app's window,
+/// a process of its own, keeps its downloads in the same list, so the list as the screen last had it is kept here:
+/// what changed since then is what this process changed, and only that is written over the file.
 #[derive(Debug, Default)]
-pub struct DownloadFilesRust;
+pub struct DownloadFilesRust {
+    known: RefCell<Vec<Record>>,
+}
 
 fn list_file() -> Option<PathBuf> {
     paths::data_dir().map(|dir| dir.join("downloads.list"))
@@ -177,8 +182,8 @@ impl qobject::DownloadFiles {
             eprintln!("sofa-tv-browser: the list of downloads could not be read: {error}");
             None
         });
+        let records = records.unwrap_or_default();
         let list: Vec<Value> = records
-            .unwrap_or_default()
             .iter()
             .map(|r| {
                 let (failed, error) = match &r.outcome {
@@ -189,6 +194,7 @@ impl qobject::DownloadFiles {
                         "failed": failed, "error": error })
             })
             .collect();
+        *self.known.borrow_mut() = records;
         QString::from(Value::Array(list).to_string().as_str())
     }
 
@@ -196,8 +202,15 @@ impl qobject::DownloadFiles {
         let Some(file) = list_file() else { return };
         let parsed: Value = serde_json::from_str(&String::from(list)).unwrap_or(Value::Null);
         let records: Vec<Record> = parsed.as_array().map(|a| a.iter().filter_map(record).collect()).unwrap_or_default();
-        if let Err(error) = downloads::save(&file, &records) {
-            eprintln!("sofa-tv-browser: the list of downloads could not be written: {error}");
+        // What the file holds now, with what another process wrote; unreadable, this list is written as it is.
+        let merged = match downloads::load(&file) {
+            Ok(theirs) => downloads::merge(&self.known.borrow(), &records, theirs),
+            Err(_) => records.clone(),
+        };
+        match downloads::save(&file, &merged) {
+            // Not before it is written: a record the file never got is still this process's to write.
+            Ok(()) => *self.known.borrow_mut() = records,
+            Err(error) => eprintln!("sofa-tv-browser: the list of downloads could not be written: {error}"),
         }
     }
 }

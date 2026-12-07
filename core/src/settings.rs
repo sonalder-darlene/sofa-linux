@@ -16,6 +16,7 @@ use crate::history_days;
 use crate::page_look;
 use crate::players;
 use crate::pointer_sites;
+use crate::shared_file;
 use crate::start::{self, Choice};
 
 /// The keys Settings keeps, with their defaults. The names match Sofa on Android, so a settings backup reads the same.
@@ -81,11 +82,17 @@ pub const SESSION: &[(&str, &str)] = &[
 ];
 
 /// One `key=value` file with a fixed set of keys.
+///
+/// Another Sofa process (a web app's window) may write the same file: [`KeyFile::set`] reads it again first and
+/// changes only the key it sets ([`crate::shared_file`]).
 #[derive(Debug, Clone)]
 pub struct KeyFile {
     path: Option<PathBuf>,
     known: &'static [(&'static str, &'static str)],
+    // The values that aren't their key's default.
     values: BTreeMap<&'static str, String>,
+    // The same, as the file held them when last read or written.
+    on_disk: BTreeMap<&'static str, String>,
 }
 
 impl KeyFile {
@@ -93,16 +100,32 @@ impl KeyFile {
     /// defaults; unknown keys and values that don't pass their check are dropped.
     #[must_use]
     pub fn load(path: Option<PathBuf>, known: &'static [(&'static str, &'static str)]) -> Self {
-        let mut file = Self { path, known, values: BTreeMap::new() };
+        let mut file = Self { path, known, values: BTreeMap::new(), on_disk: BTreeMap::new() };
         let text = file.path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        file.values = file.parse(&text);
+        file.on_disk = file.values.clone();
+        file
+    }
+
+    fn parse(&self, text: &str) -> BTreeMap<&'static str, String> {
+        let mut values = BTreeMap::new();
         for line in text.lines() {
             let Some((key, raw)) = line.split_once('=') else { continue };
-            let Some(key) = file.key(key.trim()) else { continue };
-            if let Some(value) = check(key, &unescape(raw)) {
-                file.values.insert(key, value);
+            let Some(key) = self.key(key.trim()) else { continue };
+            if let Some(value) = check(key, &unescape(raw)).filter(|v| v != self.default(key)) {
+                values.insert(key, value);
             }
         }
-        file
+        values
+    }
+
+    /// Takes in what another process wrote to the file since it was last read or written here, keeping the changes
+    /// made here that aren't written yet.
+    fn take_in_others(&mut self) {
+        let Some(text) = self.path.as_deref().and_then(shared_file::read_now) else { return };
+        let theirs = self.parse(&text);
+        self.values = shared_file::merge_map(&self.on_disk, &self.values, theirs.clone());
+        self.on_disk = theirs;
     }
 
     /// The value of `key`, or its default; "" for a key this file doesn't keep.
@@ -112,14 +135,16 @@ impl KeyFile {
         self.values.get(key).map_or_else(|| self.default(key), String::as_str)
     }
 
-    /// Sets `key` to `value` after checking it, and writes the file. Returns whether the value was taken.
+    /// Sets `key` to `value` after checking it, and writes the file. Returns whether the value was taken. What
+    /// another process wrote to the other keys meanwhile is kept, and read here from now on.
     ///
     /// # Errors
     ///
-    /// The file can't be written (the value is still kept in memory).
+    /// The file can't be written (the value is still kept in memory, and written with the next change).
     pub fn set(&mut self, key: &str, value: &str) -> io::Result<bool> {
         let Some(key) = self.key(key) else { return Ok(false) };
         let Some(value) = check(key, value) else { return Ok(false) };
+        self.take_in_others();
         if self.get(key) == value {
             return Ok(true);
         }
@@ -140,7 +165,7 @@ impl KeyFile {
         self.known.iter().find(|(k, _)| *k == key).map_or("", |(_, d)| *d)
     }
 
-    fn save(&self) -> io::Result<()> {
+    fn save(&mut self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         let mut text = String::from(
             "# Written by Sofa. Unknown keys and unexpected values are dropped when it reads this file.\n",
@@ -151,7 +176,9 @@ impl KeyFile {
             text.push_str(&escape(value));
             text.push('\n');
         }
-        write_replacing(path, text.as_bytes())
+        write_replacing(path, text.as_bytes())?;
+        self.on_disk.clone_from(&self.values);
+        Ok(())
     }
 }
 
@@ -452,6 +479,25 @@ mod tests {
         assert!(std::fs::read_to_string(&path)?.contains("open_at_start=last"));
         s.set("open_at_start", "home")?;
         assert!(!std::fs::read_to_string(&path)?.contains("open_at_start"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
+        Ok(())
+    }
+
+    #[test]
+    fn two_processes_writing_one_file_keep_each_others_changes() -> io::Result<()> {
+        let path = temp("two");
+        let mut browser = KeyFile::load(Some(path.clone()), SETTINGS);
+        let mut app = KeyFile::load(Some(path.clone()), SETTINGS);
+        browser.set("open_at_start", "last")?;
+        app.set("video_player", "ask")?;
+        browser.set("adblock", "true")?;
+        let back = KeyFile::load(Some(path.clone()), SETTINGS);
+        assert_eq!((back.get("open_at_start"), back.get("video_player"), back.get("adblock")), ("last", "ask", "true"));
+        // What the other process wrote is read here once this one writes.
+        assert_eq!(browser.get("video_player"), "ask");
+        // Set back to the value this process last saw, after the other one changed it: still written.
+        app.set("open_at_start", "home")?;
+        assert_eq!(KeyFile::load(Some(path.clone()), SETTINGS).get("open_at_start"), "home");
         let _ = std::fs::remove_dir_all(path.parent().unwrap_or(&path));
         Ok(())
     }

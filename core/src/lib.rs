@@ -40,6 +40,7 @@ pub mod requests;
 pub mod resume;
 pub mod settings;
 pub(crate) mod sha256;
+pub(crate) mod shared_file;
 pub mod site_filters;
 pub mod sites;
 pub mod sqlite;

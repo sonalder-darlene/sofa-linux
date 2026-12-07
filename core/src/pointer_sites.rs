@@ -11,6 +11,7 @@ use std::io;
 use std::path::PathBuf;
 
 use crate::settings::write_replacing;
+use crate::shared_file;
 use crate::sites;
 
 /// The settings key of the pointer's speed.
@@ -38,6 +39,8 @@ pub fn is_speed(value: &str) -> bool {
 pub struct KeysToPage {
     path: Option<PathBuf>,
     sites: BTreeSet<String>,
+    // The same, as the file held them when last read or written (another Sofa process writes it too).
+    on_disk: BTreeSet<String>,
 }
 
 impl KeysToPage {
@@ -46,13 +49,16 @@ impl KeysToPage {
     #[must_use]
     pub fn load(path: Option<PathBuf>) -> Self {
         let text = path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let sites = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.contains(['/', ' ', '@', '?', '#', ':']))
-            .filter_map(|host| sites::host_of(&format!("https://{host}/")))
-            .collect();
-        Self { path, sites }
+        let sites = parse(&text);
+        Self { path, on_disk: sites.clone(), sites }
+    }
+
+    /// Takes in what another process wrote since the file was last read or written here ([`crate::shared_file`]).
+    fn take_in_others(&mut self) {
+        let Some(text) = self.path.as_deref().and_then(shared_file::read_now) else { return };
+        let theirs = parse(&text);
+        self.sites = shared_file::merge_set(&self.on_disk, &self.sites, theirs.clone());
+        self.on_disk = theirs;
     }
 
     /// Whether the pointer is off on the page at `url` (any page of its site). Never for a page without a host.
@@ -69,6 +75,7 @@ impl KeysToPage {
     /// The file can't be written. The choice still holds until Sofa ends.
     pub fn set(&mut self, url: &str, keys: bool) -> io::Result<bool> {
         let Some(host) = sites::host_of(url) else { return Ok(false) };
+        self.take_in_others();
         let changed = if keys { self.sites.insert(host) } else { self.sites.remove(&host) };
         if changed {
             self.save()?;
@@ -84,6 +91,7 @@ impl KeysToPage {
     /// The file can't be written. The choice still holds until Sofa ends.
     pub fn set_all<'a>(&mut self, urls: impl IntoIterator<Item = &'a str>) -> io::Result<()> {
         let sites: BTreeSet<String> = urls.into_iter().filter_map(sites::host_of).collect();
+        self.take_in_others();
         if sites != self.sites {
             self.sites = sites;
             self.save()?;
@@ -96,7 +104,7 @@ impl KeysToPage {
         self.sites.iter().map(String::as_str)
     }
 
-    fn save(&self) -> io::Result<()> {
+    fn save(&mut self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         let mut text =
             String::from("# Sites where the remote's arrows go to the page, one per line. Written by Sofa.\n");
@@ -104,8 +112,19 @@ impl KeysToPage {
             text.push_str(host);
             text.push('\n');
         }
-        write_replacing(path, text.as_bytes())
+        write_replacing(path, text.as_bytes())?;
+        self.on_disk.clone_from(&self.sites);
+        Ok(())
     }
+}
+
+/// The sites a file names.
+fn parse(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.contains(['/', ' ', '@', '?', '#', ':']))
+        .filter_map(|host| sites::host_of(&format!("https://{host}/")))
+        .collect()
 }
 
 #[cfg(test)]
@@ -191,6 +210,24 @@ mod tests {
         let back = KeysToPage::load(Some(file.clone()));
         assert_eq!(back.sites().collect::<Vec<_>>(), ["a.example", "b.example"]);
         assert!(back.keys_to_page("https://a.example/page"));
+        std::fs::remove_file(&file)?;
+        std::fs::remove_dir(&dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn two_processes_keep_each_others_sites() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("sofa-pointer-sites-two-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("keys-to-page.txt");
+        let mut browser = KeysToPage::load(Some(file.clone()));
+        browser.set("https://both.example/", true)?;
+        let mut app = KeysToPage::load(Some(file.clone()));
+        app.set("https://app.example/", true)?;
+        app.set("https://both.example/", false)?;
+        browser.set("https://browser.example/", true)?;
+        let back = KeysToPage::load(Some(file.clone()));
+        assert_eq!(back.sites().collect::<Vec<_>>(), ["app.example", "browser.example"]);
         std::fs::remove_file(&file)?;
         std::fs::remove_dir(&dir)?;
         Ok(())

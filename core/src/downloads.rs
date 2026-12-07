@@ -4,6 +4,7 @@
 //! screen shows them, picks an icon by the kind of file, and keeps the list of what was downloaded between runs.
 //! Only [`load`] and [`save`] touch the disk.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::Path;
 
@@ -233,6 +234,23 @@ pub fn load(file: &Path) -> io::Result<Vec<Record>> {
     }
 }
 
+/// The list to write when this process's list went from `base` to `ours` and the file now holds `theirs`: a web
+/// app's window is a process of its own and keeps its downloads in the same file. A record is the file it names (its
+/// folder and name). Records another process added (in `theirs`, never in `base`) come first, as the newest; then
+/// `ours`, without the records `base` and `ours` share that another process took out of `theirs`. What `base` had
+/// and `ours` hasn't was removed here and stays out.
+#[must_use]
+pub fn merge(base: &[Record], ours: &[Record], theirs: Vec<Record>) -> Vec<Record> {
+    let names = |records: &[Record]| -> HashSet<(String, String)> {
+        records.iter().map(|r| (r.folder.clone(), r.name.clone())).collect()
+    };
+    let is_in = |set: &HashSet<(String, String)>, r: &Record| set.contains(&(r.folder.clone(), r.name.clone()));
+    let (in_base, in_ours, in_theirs) = (names(base), names(ours), names(&theirs));
+    let mut merged: Vec<Record> = theirs.into_iter().filter(|r| !is_in(&in_base, r) && !is_in(&in_ours, r)).collect();
+    merged.extend(ours.iter().filter(|r| !is_in(&in_base, r) || is_in(&in_theirs, r)).cloned());
+    merged
+}
+
 /// Writes the list to `file` (through a file beside it, so a crash half-way leaves the old list), readable by the
 /// user alone: it says what was downloaded from where.
 ///
@@ -378,5 +396,28 @@ mod tests {
         std::fs::remove_file(&file)?;
         std::fs::remove_dir(&folder)?;
         Ok(())
+    }
+
+    #[test]
+    fn two_processes_keep_each_others_downloads() {
+        let names = |records: &[Record]| records.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+        let (old, gone, kept) =
+            (record("old.txt", Outcome::Done), record("gone.txt", Outcome::Done), record("kept.txt", Outcome::Done));
+        // Both read [kept, gone, old]. The other process added "app.txt" and deleted "old.txt"; this one added
+        // "new.txt" and deleted "gone.txt".
+        let base = [kept.clone(), gone.clone(), old];
+        let ours = [record("new.txt", Outcome::Done), kept.clone()];
+        let theirs = vec![record("app.txt", Outcome::Done), kept, gone];
+        let merged = merge(&base, &ours, theirs);
+        assert_eq!(names(&merged), ["app.txt", "new.txt", "kept.txt"]);
+        // Written again with nothing new on either side, the other process's download stays.
+        let again = merge(&ours, &ours, merged.clone());
+        assert_eq!(names(&again), names(&merged));
+        // The same name in another folder is another file.
+        let mut elsewhere = record("new.txt", Outcome::Done);
+        elsewhere.folder = "/media/usb".to_owned();
+        let mut theirs = ours.to_vec();
+        theirs.insert(0, elsewhere);
+        assert_eq!(names(&merge(&ours, &ours, theirs)), ["new.txt", "new.txt", "kept.txt"]);
     }
 }

@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use url::Url;
 
 use crate::settings::write_replacing;
+use crate::shared_file;
 use crate::sites;
 
 /// The sites where ad blocking is off.
@@ -21,6 +22,8 @@ use crate::sites;
 pub struct AdAllowlist {
     path: Option<PathBuf>,
     stored: BTreeSet<String>,
+    // The same, as the file held them when last read or written (another Sofa process writes it too).
+    on_disk: BTreeSet<String>,
     /// Private browsing's switches: host → ad blocking off.
     private: HashMap<String, bool>,
 }
@@ -31,8 +34,16 @@ impl AdAllowlist {
     #[must_use]
     pub fn load(path: Option<PathBuf>) -> Self {
         let text = path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let stored = text.lines().map(str::trim).filter(|l| !l.starts_with('#')).filter_map(site_of_host).collect();
-        Self { path, stored, private: HashMap::new() }
+        let stored = parse(&text);
+        Self { path, on_disk: stored.clone(), stored, private: HashMap::new() }
+    }
+
+    /// Takes in what another process wrote since the file was last read or written here ([`crate::shared_file`]).
+    fn take_in_others(&mut self) {
+        let Some(text) = self.path.as_deref().and_then(shared_file::read_now) else { return };
+        let theirs = parse(&text);
+        self.stored = shared_file::merge_set(&self.on_disk, &self.stored, theirs.clone());
+        self.on_disk = theirs;
     }
 
     /// Whether ad blocking is off on the page at `url` (any address on its site).
@@ -58,6 +69,7 @@ impl AdAllowlist {
             self.private.insert(host, allowed);
             return Ok(true);
         }
+        self.take_in_others();
         let changed = if allowed { self.stored.insert(host) } else { self.stored.remove(&host) };
         if changed {
             self.save()?;
@@ -72,6 +84,7 @@ impl AdAllowlist {
     ///
     /// The file can't be written. The switches still hold until Sofa ends.
     pub fn allow_all<'a>(&mut self, urls: impl IntoIterator<Item = &'a str>) -> io::Result<usize> {
+        self.take_in_others();
         let before = self.stored.len();
         self.stored.extend(urls.into_iter().filter_map(sites::host_of));
         let added = self.stored.len() - before;
@@ -101,15 +114,22 @@ impl AdAllowlist {
         off.into_iter().map(str::to_owned).collect()
     }
 
-    fn save(&self) -> io::Result<()> {
+    fn save(&mut self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         let mut text = String::from("# Sites where ad blocking is off, one per line. Written by Sofa.\n");
         for host in &self.stored {
             text.push_str(host);
             text.push('\n');
         }
-        write_replacing(path, text.as_bytes())
+        write_replacing(path, text.as_bytes())?;
+        self.on_disk.clone_from(&self.stored);
+        Ok(())
     }
+}
+
+/// The sites a file names.
+fn parse(text: &str) -> BTreeSet<String> {
+    text.lines().map(str::trim).filter(|l| !l.starts_with('#')).filter_map(site_of_host).collect()
 }
 
 /// A stored line as the site it names, or `None` when it isn't a plain host name (no scheme, path or spaces).
@@ -230,6 +250,27 @@ mod tests {
         assert_eq!(list.sites_off(), ["kept.example", "private.example"]);
         list.forget_private();
         assert_eq!(list.sites_off(), ["back-on.example", "kept.example"]);
+        Ok(())
+    }
+
+    #[test]
+    fn two_processes_switching_sites_keep_each_others_switches() -> io::Result<()> {
+        let path = temp_file("two");
+        let mut browser = AdAllowlist::load(Some(path.clone()));
+        browser.set("https://both.example/", true, false)?;
+        let mut app = AdAllowlist::load(Some(path.clone()));
+        browser.set("https://browser.example/", true, false)?;
+        // The app switches one off and turns the one both knew back on; the browser's own stays.
+        app.set("https://app.example/", true, false)?;
+        app.set("https://both.example/", false, false)?;
+        let again = AdAllowlist::load(Some(path.clone()));
+        assert_eq!(again.stored().collect::<Vec<_>>(), ["app.example", "browser.example"]);
+        // The browser's next switch doesn't bring back what the app turned on, nor drop what it turned off.
+        browser.allow_all(["https://restored.example/"])?;
+        let again = AdAllowlist::load(Some(path.clone()));
+        assert_eq!(again.stored().collect::<Vec<_>>(), ["app.example", "browser.example", "restored.example"]);
+        assert!(!browser.allows("https://both.example/") && browser.allows("https://app.example/"));
+        clean_up(&path);
         Ok(())
     }
 

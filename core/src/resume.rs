@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 use crate::settings::write_replacing;
 use crate::sha256;
+use crate::shared_file;
 
 /// Shorter videos (clips) start over.
 const MIN_DURATION: f64 = 600.0;
@@ -38,6 +39,9 @@ struct Place {
 pub struct ResumePoints {
     path: Option<PathBuf>,
     places: BTreeMap<String, Place>,
+    // The same, as the file held them when last read or written: a web app's window, a process of its own, keeps
+    // its places in this file too, and clearing browsing data in the browser empties it.
+    on_disk: BTreeMap<String, Place>,
 }
 
 impl ResumePoints {
@@ -46,18 +50,17 @@ impl ResumePoints {
     #[must_use]
     pub fn load(path: Option<PathBuf>) -> Self {
         let text = path.as_deref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let places = text
-            .lines()
-            .filter_map(|line| {
-                let mut parts = line.split(' ');
-                let (key, position, saved_at) = (parts.next()?, parts.next()?, parts.next()?);
-                let key_ok = key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit());
-                let position = position.parse::<f64>().ok().filter(|p| p.is_finite() && *p >= 0.0)?;
-                (key_ok && parts.next().is_none())
-                    .then(|| Some((key.to_owned(), Place { position, saved_at: saved_at.parse().ok()? })))?
-            })
-            .collect();
-        Self { path, places }
+        let places = parse(&text);
+        Self { path, on_disk: places.clone(), places }
+    }
+
+    /// Takes in what another process wrote since the file was last read or written here ([`crate::shared_file`]):
+    /// places it forgot (all of them, when it cleared browsing data) are not written back from here.
+    fn take_in_others(&mut self) {
+        let Some(text) = self.path.as_deref().and_then(shared_file::read_now) else { return };
+        let theirs = parse(&text);
+        self.places = shared_file::merge_map(&self.on_disk, &self.places, theirs.clone());
+        self.on_disk = theirs;
     }
 
     /// Remembers `position` (seconds) of a video of `duration` on the page at `page_url`, or forgets the page when
@@ -71,6 +74,7 @@ impl ResumePoints {
             return Ok(());
         }
         let key = key_for(page_url);
+        self.take_in_others();
         if !duration.is_finite() || duration < MIN_DURATION || position > duration - END_SKIP {
             if self.places.remove(&key).is_none() {
                 return Ok(());
@@ -106,12 +110,28 @@ impl ResumePoints {
         self.write()
     }
 
-    fn write(&self) -> io::Result<()> {
+    fn write(&mut self) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
         let text: String =
             self.places.iter().map(|(key, p)| format!("{key} {} {}\n", p.position, p.saved_at)).collect();
-        write_replacing(path, text.as_bytes())
+        write_replacing(path, text.as_bytes())?;
+        self.on_disk.clone_from(&self.places);
+        Ok(())
     }
+}
+
+/// The places a file holds; lines that don't read are dropped.
+fn parse(text: &str) -> BTreeMap<String, Place> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.split(' ');
+            let (key, position, saved_at) = (parts.next()?, parts.next()?, parts.next()?);
+            let key_ok = key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit());
+            let position = position.parse::<f64>().ok().filter(|p| p.is_finite() && *p >= 0.0)?;
+            (key_ok && parts.next().is_none())
+                .then(|| Some((key.to_owned(), Place { position, saved_at: saved_at.parse().ok()? })))?
+        })
+        .collect()
 }
 
 /// The name a page is kept under: a hash of its address without the fragment and without query parameters that
@@ -186,6 +206,29 @@ mod tests {
         assert_eq!(ResumePoints::load(Some(path.clone())).offer(PAGE, 0.0, 8), Some(754.5));
         points.clear().expect("cleared");
         assert_eq!(ResumePoints::load(Some(path.clone())).offer(PAGE, 0.0, 8), None);
+        std::fs::remove_file(&path).expect("removed");
+        std::fs::remove_dir(&dir).expect("removed");
+    }
+
+    #[test]
+    fn places_cleared_by_another_process_are_not_written_back() {
+        let dir = std::env::temp_dir().join(format!("sofa-resume-test-two-{}", std::process::id()));
+        let path = dir.join("resume");
+        let other = "https://video.example/watch?v=other";
+        let mut browser = ResumePoints::load(Some(path.clone()));
+        browser.save(PAGE, 754.5, 3600.0, false, 7).expect("saved");
+        // A web app's window reads the file, then the browser clears browsing data.
+        let mut app = ResumePoints::load(Some(path.clone()));
+        browser.clear().expect("cleared");
+        // The app's next place is kept; the one cleared doesn't come back, in the file or in the app.
+        app.save(other, 900.0, 3600.0, false, 9).expect("saved");
+        let read = ResumePoints::load(Some(path.clone()));
+        assert_eq!(read.offer(PAGE, 0.0, 10), None);
+        assert_eq!(read.offer(other, 0.0, 10), Some(900.0));
+        assert_eq!(app.offer(PAGE, 0.0, 10), None);
+        // And the browser's own next place keeps the app's.
+        browser.save(PAGE, 700.0, 3600.0, false, 11).expect("saved");
+        assert_eq!(ResumePoints::load(Some(path.clone())).offer(other, 0.0, 12), Some(900.0));
         std::fs::remove_file(&path).expect("removed");
         std::fs::remove_dir(&dir).expect("removed");
     }
