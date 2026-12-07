@@ -101,8 +101,8 @@ Q_SIGNALS:
     void typingChanged();
     // Another launch asked this Sofa to open `url` ("" to come to the front).
     void openRequested(const QString &url);
-    // A remote key while remoteKeys (or ownKeys, for its keys) is on; `key` is the Qt::Key, `pressed` false on release. Repeats are left out:
-    // the pointer runs on its own clock between press and release.
+    // A remote key while remoteKeys (or ownKeys, for its keys) is on; `key` is the Qt::Key, `pressed` false on
+    // release. Repeats are left out: the pointer runs on its own clock between press and release.
     void remoteKey(int key, bool pressed);
     // A real pointer was used over the window (a mouse, a touchpad, a pad's stick that the system turns into one, a
     // touch): it moved, pressed or scrolled at (x, y) in the window. The events themselves still go to what is under
