@@ -45,6 +45,13 @@ Item {
         return active && video.key(k, pressed);
     }
 
+    // A remote key, still down, repeated while a page is in full screen.
+    function keyRepeated(k) {
+        if (active) {
+            video.keyRepeated(k);
+        }
+    }
+
     // Shows `text` at the top for a few seconds, more for a longer text.
     function notice(text) {
         timed = true;

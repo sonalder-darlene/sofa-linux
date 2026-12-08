@@ -104,6 +104,9 @@ Q_SIGNALS:
     // A remote key while remoteKeys (or ownKeys, for its keys) is on; `key` is the Qt::Key, `pressed` false on
     // release. Repeats are left out: the pointer runs on its own clock between press and release.
     void remoteKey(int key, bool pressed);
+    // A repeat of a remote key that is still down (a key held on a keyboard or on a remote that repeats it), as
+    // remoteKey() would take it. Some remotes send a held key once, without repeats.
+    void remoteKeyRepeated(int key);
     // A real pointer was used over the window (a mouse, a touchpad, a pad's stick that the system turns into one, a
     // touch): it moved, pressed or scrolled at (x, y) in the window. The events themselves still go to what is under
     // it; this only tells Sofa's own pointer to step aside. Sofa's own events (mouse(), wheel()) never count.

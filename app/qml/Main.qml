@@ -208,6 +208,10 @@ T.ApplicationWindow {
                 pointer.key(key, pressed);
             }
         }
+        // A held remote key repeated: in full screen, OK's repeats tell a hold from a remote that sends OK once.
+        function onRemoteKeyRepeated(key) {
+            videoLayer.keyRepeated(key);
+        }
         // A media key of the remote or a keyboard, for the video of the page in front.
         function onMediaKey(key, pressed, repeat) {
             if (!repeat && root.currentView) {

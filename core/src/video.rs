@@ -409,12 +409,23 @@ pub fn keeps_awake(playing: bool, page_in_front: bool, window_shown: bool) -> bo
 /// A hold starts only on a playing video with a length (a live stream at double speed would only run into its live
 /// edge) and slower than [`HoldFast::FAST`]. Anything that might lose OK's release (another key, leaving full
 /// screen, Sofa going out of sight) calls [`HoldFast::stop`], so the video never stays fast by mistake.
+///
+/// Some TV remotes over HDMI-CEC send OK once, without repeats, however long it is held, and the press is then let go
+/// for them about half a second later: the real release never comes. A press that lasts [`HoldFast::LONG_MS`] or
+/// more without a repeat therefore leaves double speed on until the next key ([`HoldFast::toggled`]), which ends it as
+/// it ends a hold.
 #[derive(Debug, Clone, Default)]
 pub struct HoldFast {
     /// When OK went down with the bar hidden, while its release hasn't come yet.
     down_at: Option<u64>,
-    /// The speed to put back while a hold lasts.
+    /// The press OK is in has repeated: it is held down, and its release is real.
+    repeated: bool,
+    /// The speed to put back while a hold or a toggle lasts.
     restore_to: Option<f64>,
+    /// Double speed is on until the next key, from a long press that didn't repeat.
+    toggled: bool,
+    /// The video has reported [`HoldFast::FAST`] since the toggle began, so another speed after it is the site's own.
+    seen_fast: bool,
 }
 
 /// What letting go of OK leads to.
@@ -424,6 +435,12 @@ pub enum Release {
     ShowBar,
     /// A hold ended: the video plays at this speed again.
     Restore(f64),
+    /// A long press that didn't repeat: double speed stays on until the next key. `started` when it begins only now
+    /// (the press ended before the hold could start).
+    Toggle {
+        /// Whether the video is to be sped up now.
+        started: bool,
+    },
     /// OK went down elsewhere (the bar was up): nothing to do here.
     Nothing,
 }
@@ -433,11 +450,23 @@ impl HoldFast {
     pub const FAST: f64 = 2.0;
     /// How long OK is held before the video speeds up, in milliseconds.
     pub const HOLD_MS: u64 = 300;
+    /// How long a press without repeats lasts before it leaves double speed on until the next key, in milliseconds.
+    /// Short presses take well under 200 ms; a remote that sends OK once is let go about half a second after it went
+    /// down (550 ms measured on a TV). A key held on a keyboard or on a remote that repeats has repeated by then where
+    /// the repeat delay is shorter; with KDE's default of 600 ms, a hold let go between 450 and 600 ms also leaves
+    /// double speed on until the next key.
+    pub const LONG_MS: u64 = 450;
 
-    /// Whether a hold is on.
+    /// Whether a hold or a toggle is on.
     #[must_use]
     pub fn holding(&self) -> bool {
         self.restore_to.is_some()
+    }
+
+    /// Whether double speed is on until the next key.
+    #[must_use]
+    pub fn toggled(&self) -> bool {
+        self.toggled
     }
 
     /// Whether OK is down from a press that began with the bar hidden: its release is then this one's.
@@ -449,6 +478,14 @@ impl HoldFast {
     /// OK went down at `now` with the bar hidden.
     pub fn down(&mut self, now: u64) {
         self.down_at = Some(now);
+        self.repeated = false;
+    }
+
+    /// OK, still down, repeated: the press is a hold, and ends as one.
+    pub fn repeat(&mut self) {
+        if self.tracking() {
+            self.repeated = true;
+        }
     }
 
     /// OK is still down at `now`, with the video in `state`: true when a hold starts now, and the video should play
@@ -462,19 +499,56 @@ impl HoldFast {
         true
     }
 
-    /// OK was let go.
-    pub fn up(&mut self) -> Release {
-        let was = self.down_at.take().is_some();
-        match self.restore_to.take() {
-            Some(rate) => Release::Restore(rate),
-            None if was => Release::ShowBar,
-            None => Release::Nothing,
+    /// OK was let go at `now`, with the video in `state`.
+    pub fn up(&mut self, now: u64, state: Option<&VideoState>) -> Release {
+        let Some(down_at) = self.down_at.take() else { return Release::Nothing };
+        let long = !self.repeated && now.saturating_sub(down_at) >= Self::LONG_MS;
+        match (self.restore_to, state) {
+            (Some(_), _) if long => self.toggle(false),
+            (Some(rate), _) => {
+                self.restore_to = None;
+                Release::Restore(rate)
+            }
+            (None, Some(state)) if long && Self::allowed(state) => {
+                self.restore_to = Some(state.rate);
+                self.toggle(true)
+            }
+            (None, _) => Release::ShowBar,
         }
     }
 
-    /// The hold ends without OK's release: the speed to put back, or `None` if no hold was on.
+    fn toggle(&mut self, started: bool) -> Release {
+        self.toggled = true;
+        self.seen_fast = false;
+        Release::Toggle { started }
+    }
+
+    /// The video reports `state` while double speed is on until the next key: `None` while it plays on at
+    /// [`HoldFast::FAST`]. Paused, the toggle ends and the speed from before comes back ([`Release::Restore`]); at a
+    /// speed the site set itself, the toggle ends and that speed stays ([`Release::Nothing`]). Reports from before
+    /// the video took [`HoldFast::FAST`] are not taken for the site's.
+    pub fn video(&mut self, state: &VideoState) -> Option<Release> {
+        if !self.toggled {
+            return None;
+        }
+        if state.paused {
+            return self.stop().map(Release::Restore);
+        }
+        if (state.rate - Self::FAST).abs() <= 0.01 {
+            self.seen_fast = true;
+            return None;
+        }
+        if !self.seen_fast {
+            return None;
+        }
+        self.stop();
+        Some(Release::Nothing)
+    }
+
+    /// The hold or toggle ends without OK's release: the speed to put back, or `None` if none was on.
     pub fn stop(&mut self) -> Option<f64> {
         self.down_at = None;
+        self.toggled = false;
         self.restore_to.take()
     }
 
@@ -603,6 +677,8 @@ pub struct FullScreen {
     bar: bool,
     pointer: bool,
     hold: HoldFast,
+    /// OK's press ended double speed that was on until the next key: its release does nothing.
+    ok_spent: bool,
     state: Option<VideoState>,
     state_at: u64,
     still: StillLoading,
@@ -653,12 +729,21 @@ impl FullScreen {
         self.bar = showing;
     }
 
-    /// The video reported its state at `now`.
-    pub fn report(&mut self, state: VideoState, now: u64) {
-        if self.on {
-            self.state = Some(state);
-            self.state_at = now;
+    /// The video reported its state at `now`. While double speed is on until the next key, a pause or a speed the
+    /// site sets itself ends it.
+    #[must_use]
+    pub fn report(&mut self, state: VideoState, now: u64) -> Vec<Effect> {
+        if !self.on {
+            return Vec::new();
         }
+        let effects = match self.hold.video(&state) {
+            Some(Release::Restore(rate)) => vec![Effect::FastSign(false), Effect::Command(Command::Rate(rate))],
+            Some(Release::Nothing) => vec![Effect::FastSign(false)],
+            Some(Release::ShowBar | Release::Toggle { .. }) | None => Vec::new(),
+        };
+        self.state = Some(state);
+        self.state_at = now;
+        effects
     }
 
     /// The bar's "Pointer" button: the page gets its own controls back while the pointer is used on them.
@@ -721,15 +806,27 @@ impl FullScreen {
     }
 
     /// OK with the bar hidden: a short press brings the bar up as it is let go, a hold plays the video at double
-    /// speed. With the bar up, OK presses its buttons; a press that began with it hidden stays a hold if it comes up.
+    /// speed, and so does a long press that didn't repeat, until the next key. With the bar up, OK presses its
+    /// buttons; a press that began with it hidden stays a hold if it comes up.
     fn ok(&mut self, pressed: bool, now: u64) -> Vec<Effect> {
         if !pressed {
-            return match self.hold.up() {
+            if std::mem::take(&mut self.ok_spent) {
+                return Vec::new();
+            }
+            return match self.hold.up(now, self.state.as_ref()) {
                 Release::Nothing if self.bar => vec![Effect::ToBar],
-                Release::Nothing => Vec::new(),
+                Release::Nothing | Release::Toggle { started: false } => Vec::new(),
                 Release::ShowBar => vec![Effect::ShowBar { scrub: false }],
                 Release::Restore(rate) => vec![Effect::FastSign(false), Effect::Command(Command::Rate(rate))],
+                Release::Toggle { started: true } => {
+                    vec![Effect::Command(Command::Rate(HoldFast::FAST)), Effect::FastSign(true)]
+                }
             };
+        }
+        // OK while double speed is on until the next key only ends it: the bar doesn't come up, no hold starts.
+        if self.hold.toggled() {
+            self.ok_spent = true;
+            return self.stop_fast();
         }
         if self.bar && !self.hold.tracking() {
             return vec![Effect::ToBar];
@@ -745,6 +842,13 @@ impl FullScreen {
             vec![Effect::Command(Command::Rate(HoldFast::FAST)), Effect::FastSign(true)]
         } else {
             Vec::new()
+        }
+    }
+
+    /// OK, still down, repeated (a key held on a keyboard or on a remote that repeats): its release ends a hold.
+    pub fn ok_repeated(&mut self) {
+        if self.on {
+            self.hold.repeat();
         }
     }
 
@@ -1018,7 +1122,8 @@ mod tests {
         assert!(hold.holding());
         // Once started it doesn't start again.
         assert!(!hold.held(1400, Some(&playing)));
-        assert_eq!(hold.up(), Release::Restore(1.5));
+        hold.repeat();
+        assert_eq!(hold.up(1500, Some(&playing)), Release::Restore(1.5));
         assert!(!hold.holding() && !hold.tracking());
     }
 
@@ -1026,9 +1131,9 @@ mod tests {
     fn a_short_press_shows_the_bar_on_release() {
         let mut hold = HoldFast::default();
         hold.down(0);
-        assert_eq!(hold.up(), Release::ShowBar);
+        assert_eq!(hold.up(150, None), Release::ShowBar);
         // A release without its press (it went down with the bar up).
-        assert_eq!(hold.up(), Release::Nothing);
+        assert_eq!(hold.up(250, None), Release::Nothing);
         assert!(!hold.held(5000, Some(&state(false, 600.0, 1.0))));
     }
 
@@ -1038,7 +1143,7 @@ mod tests {
             let mut hold = HoldFast::default();
             hold.down(0);
             assert!(!hold.held(1000, Some(&refused)), "{refused:?}");
-            assert_eq!(hold.up(), Release::ShowBar);
+            assert_eq!(hold.up(1000, Some(&refused)), Release::ShowBar);
         }
         let mut hold = HoldFast::default();
         hold.down(0);
@@ -1047,7 +1152,7 @@ mod tests {
         assert!(hold.held(2000, Some(&state(false, 600.0, 1.0))));
         assert_eq!(hold.stop(), Some(1.0));
         assert_eq!(hold.stop(), None);
-        assert_eq!(hold.up(), Release::Nothing);
+        assert_eq!(hold.up(2100, None), Release::Nothing);
     }
 
     #[test]
@@ -1131,7 +1236,7 @@ mod tests {
     #[test]
     fn ok_pressed_shows_the_bar_when_let_go() {
         let mut fs = full_screen();
-        fs.report(state(false, 600.0, 1.0), 0);
+        assert!(fs.report(state(false, 600.0, 1.0), 0).is_empty());
         assert_eq!(fs.key(Key::Ok, true, 1000), [Effect::WatchHold]);
         assert!(fs.watching_hold());
         assert!(fs.ok_held(1100).is_empty());
@@ -1142,19 +1247,97 @@ mod tests {
     #[test]
     fn ok_held_plays_fast_until_let_go() {
         let mut fs = full_screen();
-        fs.report(state(false, 600.0, 1.5), 0);
+        assert!(fs.report(state(false, 600.0, 1.5), 0).is_empty());
         assert_eq!(fs.key(Key::Ok, true, 1000), [Effect::WatchHold]);
         assert_eq!(fs.ok_held(1300), [Effect::Command(Command::Rate(2.0)), Effect::FastSign(true)]);
         assert!(fs.ok_held(1400).is_empty());
+        // A held key repeats.
+        fs.ok_repeated();
         // The bar coming up meanwhile (a media key, say) doesn't take the release away.
         fs.set_bar(true);
         assert_eq!(fs.key(Key::Ok, false, 3000), [Effect::FastSign(false), Effect::Command(Command::Rate(1.5))]);
     }
 
     #[test]
+    fn a_long_press_without_repeats_plays_fast_until_the_next_key() {
+        let fast = [Effect::Command(Command::Rate(2.0)), Effect::FastSign(true)];
+        let back = [Effect::FastSign(false), Effect::Command(Command::Rate(1.5))];
+        let mut fs = full_screen();
+        assert!(fs.report(state(false, 600.0, 1.5), 0).is_empty());
+        // OK sent once, let go half a second later: the hold that started stays on.
+        let _ = fs.key(Key::Ok, true, 1000);
+        assert_eq!(fs.ok_held(1300), fast);
+        assert!(fs.key(Key::Ok, false, 1550).is_empty());
+        assert!(fs.ok_held(1700).is_empty());
+        // The next OK only ends it: no bar, no new hold, nothing on its release.
+        assert_eq!(fs.key(Key::Ok, true, 9000), back);
+        assert!(fs.key(Key::Ok, false, 9100).is_empty());
+        assert!(!fs.watching_hold());
+        // A press let go before the hold's check came starts it on its release.
+        let _ = fs.key(Key::Ok, true, 10_000);
+        assert_eq!(fs.key(Key::Ok, false, 10_460), fast);
+        // Any other key ends it and then does what it does.
+        assert_eq!(
+            fs.key(Key::Left, true, 20_000),
+            [
+                back[0].clone(),
+                back[1].clone(),
+                Effect::Command(Command::SeekBy(-10.0)),
+                Effect::ShowBar { scrub: true }
+            ]
+        );
+        // Shorter, or with a repeat, it is a press or a hold as before.
+        let _ = fs.key(Key::Ok, true, 30_000);
+        assert_eq!(fs.key(Key::Ok, false, 30_440), [Effect::ShowBar { scrub: false }]);
+        let _ = fs.key(Key::Ok, true, 40_000);
+        assert_eq!(fs.ok_held(40_300), fast);
+        fs.ok_repeated();
+        assert_eq!(fs.key(Key::Ok, false, 40_550), back);
+        // On a paused video a long press brings the bar up.
+        assert!(fs.report(state(true, 600.0, 1.0), 41_000).is_empty());
+        let _ = fs.key(Key::Ok, true, 50_000);
+        assert_eq!(fs.key(Key::Ok, false, 50_600), [Effect::ShowBar { scrub: false }]);
+    }
+
+    #[test]
+    fn fast_until_the_next_key_follows_the_video() {
+        let mut fs = full_screen();
+        assert!(fs.report(state(false, 600.0, 1.0), 0).is_empty());
+        let _ = fs.key(Key::Ok, true, 1000);
+        let _ = fs.ok_held(1300);
+        let _ = fs.key(Key::Ok, false, 1600);
+        // A report from before the video took 2× isn't the site's own speed.
+        assert!(fs.report(state(false, 600.0, 1.0), 1650).is_empty());
+        assert!(fs.report(state(false, 600.0, 2.0), 2000).is_empty());
+        // Paused: the speed from before comes back.
+        assert_eq!(
+            fs.report(state(true, 600.0, 2.0), 3000),
+            [Effect::FastSign(false), Effect::Command(Command::Rate(1.0))]
+        );
+        // The site sets a speed of its own after 2× took: it stays, and only the sign goes.
+        assert!(fs.report(state(false, 600.0, 1.0), 4000).is_empty());
+        let _ = fs.key(Key::Ok, true, 5000);
+        let _ = fs.ok_held(5300);
+        let _ = fs.key(Key::Ok, false, 5600);
+        assert!(fs.report(state(false, 600.0, 2.0), 6000).is_empty());
+        assert_eq!(fs.report(state(false, 600.0, 1.25), 7000), [Effect::FastSign(false)]);
+        // Ended, the next OK is a press of its own again.
+        assert_eq!(fs.key(Key::Ok, true, 8000), [Effect::WatchHold]);
+        assert_eq!(fs.key(Key::Ok, false, 8100), [Effect::ShowBar { scrub: false }]);
+        // Leaving full screen ends it too.
+        let _ = fs.key(Key::Ok, true, 9000);
+        let _ = fs.ok_held(9300);
+        let _ = fs.key(Key::Ok, false, 9600);
+        assert_eq!(
+            fs.exit(),
+            [Effect::FastSign(false), Effect::Command(Command::Rate(1.25)), Effect::Command(Command::Unwatch)]
+        );
+    }
+
+    #[test]
     fn another_key_or_leaving_ends_a_hold() {
         let mut fs = full_screen();
-        fs.report(state(false, 600.0, 1.0), 0);
+        assert!(fs.report(state(false, 600.0, 1.0), 0).is_empty());
         let _ = fs.key(Key::Ok, true, 0);
         let _ = fs.ok_held(500);
         assert_eq!(
@@ -1208,12 +1391,12 @@ mod tests {
         let mut fs = full_screen();
         // Nothing reported yet.
         assert_eq!(fs.tick(20_000, true), None);
-        fs.report(state(false, 600.0, 1.0), 21_000);
+        assert!(fs.report(state(false, 600.0, 1.0), 21_000).is_empty());
         assert_eq!(fs.tick(35_000, true), None);
         assert_eq!(fs.tick(36_000, true), Some(true));
         assert_eq!(fs.tick(37_000, true), None);
         // It moves again.
-        fs.report(state(false, 600.0, 1.0), 37_500);
+        assert!(fs.report(state(false, 600.0, 1.0), 37_500).is_empty());
         assert_eq!(fs.tick(38_000, true), Some(false));
         // Out of sight it never shows, and the wait starts over once back.
         assert_eq!(fs.tick(60_000, false), None);
@@ -1222,7 +1405,7 @@ mod tests {
         assert_eq!(fs.tick(76_000, false), Some(false));
         // A report outside full screen is not kept.
         let _ = fs.exit();
-        fs.report(state(false, 600.0, 1.0), 80_000);
+        assert!(fs.report(state(false, 600.0, 1.0), 80_000).is_empty());
         assert!(fs.state().is_none());
     }
 }

@@ -64,6 +64,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "okHeld"]
         fn ok_held(self: Pin<&mut Self>);
+        /// A key (a `Qt::Key`), still down, repeated while the page is in full screen.
+        #[qinvokable]
+        #[cxx_name = "keyRepeated"]
+        fn key_repeated(self: Pin<&mut Self>, key: i32);
         /// Whether OK is down from a press that may become a hold.
         #[qinvokable]
         #[cxx_name = "watchingHold"]
@@ -276,9 +280,12 @@ impl qobject::VideoControl {
                 self.as_mut().set_subtitle_tracks(i32::try_from(state.subtitle_tracks).unwrap_or(i32::MAX));
                 self.as_mut().set_subtitles_on(state.subtitles_on);
                 self.as_mut().set_known(true);
-                let mut this = self.rust_mut();
-                let now = this.now();
-                this.screen.report(state, now);
+                let effects = {
+                    let mut this = self.as_mut().rust_mut();
+                    let now = this.now();
+                    this.screen.report(state, now)
+                };
+                self.carry_out(effects, 0, true);
                 true
             }
         }
@@ -358,6 +365,12 @@ impl qobject::VideoControl {
             this.screen.ok_held(now)
         };
         self.carry_out(effects, 0, true);
+    }
+
+    fn key_repeated(self: Pin<&mut Self>, key: i32) {
+        if key_of(key) == Some(Key::Ok) {
+            self.rust_mut().screen.ok_repeated();
+        }
     }
 
     fn watching_hold(&self) -> bool {

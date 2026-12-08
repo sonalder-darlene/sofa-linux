@@ -509,6 +509,8 @@ bool Host::eventFilter(QObject *watched, QEvent *event)
     }
     if (!key->isAutoRepeat()) {
         Q_EMIT remoteKey(key->key(), type == QEvent::KeyPress);
+    } else if (type == QEvent::KeyPress) {
+        Q_EMIT remoteKeyRepeated(key->key());
     }
     return true;
 }
