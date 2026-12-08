@@ -13,6 +13,11 @@ BINARY=sofa-tv-browser
 FLATPAK_MANIFEST="$ROOT/packaging/flatpak/manifest.yml"
 # The oldest Qt Sofa builds on; keep in step with SOFA_QT_MIN in CMakeLists.txt.
 QT_MIN=6.10
+# The oldest Rust Sofa builds with: rust-version in Cargo.toml.
+RUST_MIN="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' "$ROOT/Cargo.toml" | head -1)"
+# Ubuntu 24.04, and KDE neon built on it, have an older Rust as cargo and rustc and this newer one beside it, as
+# cargo-1.97 and rustc-1.97. Keep in step with packaging/debian/control and rules.
+RUST_VERSIONED=1.97
 
 say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -68,10 +73,46 @@ deps_packages() {
     case "$1" in
         arch) echo "base-devel cmake ninja rust lld sqlite openssl qt6-base qt6-declarative qt6-webengine qt6-svg qt6-wayland qt6-tools kirigami qqc2-desktop-style git extra-cmake-modules ki18n kcolorscheme kcoreaddons" ;;
         fedora) echo "cmake ninja-build gcc-c++ cargo rust lld pkgconf-pkg-config sqlite-devel openssl-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebengine-devel qt6-qtsvg-devel qt6-qttools-devel qt6-linguist qt6-qtwayland kf6-kirigami kf6-qqc2-desktop-style git extra-cmake-modules gettext kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kcoreaddons-devel" ;;
-        debian) echo "build-essential ca-certificates cmake ninja-build cargo rustc lld pkgconf libsqlite3-dev libssl-dev qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-tools-dev qt6-declarative-dev qt6-webengine-dev qt6-svg-dev qt6-svg-plugins qt6-wayland qml6-module-org-kde-kirigami qml6-module-org-kde-coreaddons qml6-module-qtwebengine qml6-module-qtquick-controls qml6-module-qtquick-effects qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick-dialogs qml6-module-org-kde-desktop git extra-cmake-modules gettext libkirigami-dev libkf6i18n-dev libkf6colorscheme-dev libkf6config-dev libkf6coreaddons-dev" ;;
+        debian) echo "build-essential ca-certificates cmake ninja-build $(debian_rust_packages) lld pkgconf libsqlite3-dev libssl-dev qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-tools-dev qt6-declarative-dev qt6-webengine-dev qt6-svg-dev $(apt_first qt6-svg-plugins qt6-svg) qt6-wayland qml6-module-org-kde-kirigami $(apt_first qml6-module-org-kde-coreaddons kf6-kcoreaddons) qml6-module-qtwebengine qml6-module-qtquick-controls qml6-module-qtquick-effects qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick-dialogs $(apt_first qml6-module-org-kde-desktop kf6-qqc2-desktop-style) git extra-cmake-modules gettext libkirigami-dev libkf6i18n-dev libkf6colorscheme-dev libkf6config-dev libkf6coreaddons-dev" ;;
         opensuse) echo "cmake ninja gcc-c++ cargo lld pkgconf sqlite3-devel libopenssl-devel qt6-base-devel qt6-linguist-devel qt6-declarative-devel qt6-webenginequick-devel qt6-declarative-imports qt6-webengine-imports qt6-svg-devel qt6-wayland kf6-kirigami-imports kf6-kcoreaddons-imports kf6-qqc2-desktop-style git kf6-extra-cmake-modules gettext-tools kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kcoreaddons-devel" ;;
         *) return 1 ;;
     esac
+}
+
+# The Rust packages to install on Debian and Ubuntu: cargo and rustc, or where those are older than Sofa needs and
+# the newer versioned ones exist beside them (Ubuntu 24.04, KDE neon), those. Reads the package lists, so after
+# deps_refresh_command.
+debian_rust_packages() {
+    local v
+    v="$(apt_candidate rustc)"
+    v="${v#*:}"
+    v="${v%%[-+~]*}"
+    if [[ $v =~ ^[0-9]+\.[0-9]+ ]] && ! version_at_least "$v" "$RUST_MIN" \
+        && [[ "$(apt_candidate "rustc-$RUST_VERSIONED")" =~ ^[0-9] ]]; then
+        echo "cargo-$RUST_VERSIONED rustc-$RUST_VERSIONED"
+    else
+        echo "cargo rustc"
+    fi
+}
+
+# The version of Debian or Ubuntu package $1 that apt would install, such as 1.75.0+dfsg0ubuntu1-0ubuntu7.4; "(none)"
+# or nothing when there is none. sed reads all of apt-cache's output: a reader that stops at its first match (grep -q)
+# ends apt-cache with SIGPIPE, which pipefail turns into "no candidate".
+apt_candidate() {
+    apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: *//p'
+}
+
+# The first of the Debian or Ubuntu packages named that the package lists offer, or the first when none is known.
+# KDE neon names some of them differently (kf6-kcoreaddons for qml6-module-org-kde-coreaddons, and so on).
+apt_first() {
+    local name
+    for name in "$@"; do
+        if [[ "$(apt_candidate "$name")" =~ ^[0-9] ]]; then
+            echo "$name"
+            return 0
+        fi
+    done
+    echo "$1"
 }
 
 # The command that brings distribution $1's package lists up to date, so the Qt it offers can be read; none where the
@@ -160,7 +201,7 @@ cmd_deps() {
             ;;
     esac
     local cmd
-    cmd="$(deps_command "$os" "$yes")" || die "I don't know this distribution's package names. You need: CMake, Ninja, a C++ compiler, Rust (cargo), lld, pkg-config, SQLite, OpenSSL (libcrypto), Qt $QT_MIN or newer (Base, Declarative, WebEngine, Svg, Wayland, and the translation tools with lrelease), git, and KDE's extra-cmake-modules, Kirigami, KI18n, KColorScheme and KCoreAddons (for building KDE's TV components, bigscreen-ui, with Sofa). Or use the Flatpak: ./sofa.sh flatpak"
+    deps_packages "$os" > /dev/null || die "I don't know this distribution's package names. You need: CMake, Ninja, a C++ compiler, Rust (cargo), lld, pkg-config, SQLite, OpenSSL (libcrypto), Qt $QT_MIN or newer (Base, Declarative, WebEngine, Svg, Wayland, and the translation tools with lrelease), git, and KDE's extra-cmake-modules, Kirigami, KI18n, KColorScheme and KCoreAddons (for building KDE's TV components, bigscreen-ui, with Sofa). Or use the Flatpak: ./sofa.sh flatpak"
     if $install; then
         local refresh; refresh="$(deps_refresh_command "$os")"
         if [[ -n $refresh ]]; then
@@ -173,6 +214,8 @@ cmd_deps() {
         die "This release offers Qt $qt, and Sofa needs Qt $QT_MIN or newer: older web engines miss many security fixes.$(release_with_qt) On this release, run Sofa with Nix (nix run .) or as a Flatpak, which brings its own Qt and web engine (./sofa.sh flatpak)."
     fi
     [[ -n $qt ]] || warn "I can't tell which Qt this distribution offers. Sofa needs Qt $QT_MIN or newer; if it is older, the build stops and says so."
+    # After the refresh: on Debian and Ubuntu, which Rust packages to name depends on the package lists.
+    cmd="$(deps_command "$os" "$yes")"
     if $install; then
         say "Installing the build dependencies:"
         echo "  $cmd"
@@ -186,7 +229,28 @@ cmd_deps() {
 
 # --- Build, run, install ------------------------------------------------------------------------------------------
 
+# Puts a versioned Rust new enough for Sofa first in PATH when cargo is older or missing: Ubuntu 24.04 and KDE neon
+# keep it in /usr/lib/rust-X.Y/bin (packages cargo-X.Y and rustc-X.Y). Changes nothing where cargo is new enough.
+use_new_enough_rust() {
+    local v dir
+    # "|| v=": without cargo the pipeline fails (pipefail) and set -e would end Sofa's script here, saying nothing.
+    v="$(cargo --version 2>/dev/null | awk '{print $2}')" || v=""
+    v="${v%%-*}"
+    if [[ -n $v ]] && version_at_least "$v" "$RUST_MIN"; then return 0; fi
+    for dir in $(printf '%s\n' /usr/lib/rust-*/bin | sort -rV); do
+        [[ -x $dir/cargo && -x $dir/rustc ]] || continue
+        v="$("$dir/cargo" --version 2>/dev/null | awk '{print $2}')" || v=""
+        v="${v%%-*}"
+        if [[ -n $v ]] && version_at_least "$v" "$RUST_MIN"; then
+            say "Using Rust $v from $dir: cargo is older than the $RUST_MIN Sofa needs, or missing"
+            export PATH="$dir:$PATH"
+            return 0
+        fi
+    done
+}
+
 check_build_tools() {
+    use_new_enough_rust
     local missing=()
     for tool in cmake cargo c++; do
         command -v "$tool" >/dev/null || missing+=("$tool")
@@ -428,7 +492,7 @@ main() {
         uninstall) cmd_uninstall "$@" ;;
         update) cmd_update "$@" ;;
         package) cmd_package "$@" ;;
-        dist) "$ROOT/packaging/dist.sh" "$@" ;;
+        dist) use_new_enough_rust; "$ROOT/packaging/dist.sh" "$@" ;;
         flatpak) cmd_flatpak "$@" ;;
         check) cmd_check "$@" ;;
         help|-h|--help) usage ;;

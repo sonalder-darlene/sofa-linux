@@ -10,7 +10,7 @@ Vcs-Browser: https://github.com/sonalder-darlene/sofa-linux
 Build-Depends:
  debhelper-compat (= 13),
  appstream <!nocheck>,
- cargo (>= 1.88),
+ cargo (>= 1.88) | cargo-1.97,
  cmake (>= 3.22),
  desktop-file-utils <!nocheck>,
  extra-cmake-modules (>= 6.14~),
@@ -31,12 +31,12 @@ Build-Depends:
  qt6-tools-dev (>= 6.10~),
  qt6-svg-dev (>= 6.10~),
  qt6-webengine-dev (>= 6.10~),
- rustc (>= 1.88),
+ rustc (>= 1.88) | rustc-1.97,
 
 Package: sofa-tv-browser
 Architecture: amd64 arm64
 Depends:
- qml6-module-org-kde-coreaddons,
+ qml6-module-org-kde-coreaddons | kf6-kcoreaddons,
  qml6-module-org-kde-kirigami,
  qml6-module-qtqml,
  qml6-module-qtqml-models,
@@ -50,12 +50,12 @@ Depends:
  qml6-module-qtquick-templates,
  qml6-module-qtquick-window,
  qml6-module-qtwebengine,
- qt6-svg-plugins,
+ qt6-svg-plugins | qt6-svg,
  ${misc:Depends},
  ${shlibs:Depends},
 Recommends:
  breeze-icon-theme,
- qml6-module-org-kde-desktop,
+ qml6-module-org-kde-desktop | kf6-qqc2-desktop-style,
  qt6-wayland,
 Suggests:
  plasma-bigscreen,
