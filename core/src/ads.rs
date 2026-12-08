@@ -75,6 +75,17 @@ pub const MAX_NAMES: usize = 5000;
 /// The longest selector a list may hide by.
 const MAX_SELECTOR_CHARS: usize = 1000;
 
+/// Element-hiding exceptions Sofa adds to the rule lists that are on. EasyList leaves site fixes to the blockers that
+/// use it (uBlock Origin and AdGuard ship their own), so a few of its generic hiding rules hide a site's ad-blocker
+/// bait: an empty element the site checks for, and when it finds it hidden, walls the page off or stops its videos.
+///
+/// Only element-hiding exceptions for named sites belong here (`domains#@#selector`): each un-hides a bait on its site
+/// and the site's subdomains, never lets an ad or tracker request through, and changes nothing elsewhere.
+const BUILT_IN_EXCEPTIONS: &str = "\
+! A video site checks its \"ad_box\" bait and shows an ad-blocker wall that pauses the video (also in AdGuard Base).
+dailymotion.com#@#.ad_box:not(.text-ad)
+";
+
 /// Filter lists compiled, ready to be put in use ([`AdBlocker::publish`]).
 pub struct CompiledLists {
     // Lists of domains: each blocks its domain and every domain under it, whatever is asked of it.
@@ -114,6 +125,9 @@ impl CompiledLists {
                     any_rules = true;
                 }
             }
+        }
+        if any_rules {
+            rules.add_filter_list(BUILT_IN_EXCEPTIONS.to_owned(), ListFormat::Rules.options());
         }
         Self {
             domains: any_domains.then(|| Engine::new_with_filter_set(domains)),
@@ -744,6 +758,42 @@ mod tests {
         assert!(!ads.hides_elements());
         assert_eq!(ads.page_hiding("https://blog.example/", "https://blog.example/"), None);
         Ok(())
+    }
+
+    #[test]
+    fn a_sites_ad_blocker_bait_stays_visible_on_that_site_alone() {
+        let bait = ".ad_box:not(.text-ad)";
+        let ads = with_rules("", "##.ad_box:not(.text-ad)\n##div[data-ad]\n||ads.example^\n");
+        // Asked both ways a page asks: its own selectors, and those for the class names it uses.
+        let hidden = |page: &str| {
+            let mut found = ads.page_hiding(page, page).map(|h| h.selectors).unwrap_or_default();
+            found.extend(ads.hiding_for_names(page, page, &["ad_box"], &[]));
+            found
+        };
+        for there in ["https://www.dailymotion.com/video/x1", "https://dailymotion.com/"] {
+            let found = hidden(there);
+            assert!(!found.iter().any(|s| s == bait), "{there}: {found:?}");
+            // The site's other hiding stays, and so does what is blocked there.
+            assert!(found.iter().any(|s| s == "div[data-ad]"), "{there}: {found:?}");
+            assert!(ads.blocks(&Request {
+                url: "https://ads.example/a.js",
+                first_party: there,
+                kind: ResourceKind::Script
+            }));
+        }
+        let elsewhere = hidden("https://news.example/");
+        assert!(elsewhere.iter().any(|s| s == bait), "{elsewhere:?}");
+    }
+
+    #[test]
+    fn the_built_in_list_holds_only_hiding_exceptions_for_named_sites() {
+        let rules = BUILT_IN_EXCEPTIONS.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('!'));
+        for line in rules {
+            let (sites, selector) = line.split_once("#@#").unwrap_or_else(|| panic!("not a hiding exception: {line}"));
+            assert!(!sites.is_empty() && !selector.is_empty() && !sites.contains(['/', '|', '$', '@']), "{line}");
+        }
+        // Without a rule list nothing hides, and the built-in exceptions bring no rules of their own.
+        assert!(!loaded(&["ads.example\n"]).hides_elements());
     }
 
     #[test]
