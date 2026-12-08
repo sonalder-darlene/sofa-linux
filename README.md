@@ -64,7 +64,7 @@ your distribution ships and keeps patched. It needs **Qt 6.11 or newer**.
 
 | Distribution | Package | Builds on |
 |---|---|---|
-| Debian | [`packaging/debian/`](packaging/debian/), `./sofa.sh package deb` | testing and unstable (Debian 13 has Qt 6.8: too old) |
+| Debian | [`packaging/debian/`](packaging/debian/), `./sofa.sh package deb` | testing and unstable (Debian 13 has Qt 6.8: too old); Ubuntu 26.10 (Ubuntu 26.04 has Qt 6.10: too old) |
 | Fedora | [`packaging/fedora/sofa-tv-browser.spec`](packaging/fedora/sofa-tv-browser.spec), `./sofa.sh package rpm` | Fedora 44 and newer (Fedora 43 has Qt 6.10: too old) |
 | Arch Linux | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD), `./sofa.sh package arch` | current Arch |
 | NixOS, Nix | the flake: `nix run github:sonalder-darlene/sofa-linux`, or the NixOS module below | nixpkgs unstable |
@@ -126,8 +126,8 @@ cd sofa-linux
 [bigscreen-ui](https://invent.kde.org/libraries/bigscreen-ui) (KDE's components for TV apps), SQLite, OpenSSL's
 libcrypto, Rust, CMake, pkg-config, lld and Qt's translation tools (lrelease). Where the distribution has no
 bigscreen-ui package, the build fetches its release and builds it with Sofa, into a folder only Sofa uses (it then
-needs git and KDE's extra-cmake-modules, KI18n, KColorScheme and KCoreAddons, which `./sofa.sh deps` lists). That is
-Arch, openSUSE Tumbleweed, Fedora 44 or newer and Debian testing today. On a distribution with an older Qt (Debian 13,
+needs git and KDE's extra-cmake-modules, KI18n, KColorScheme, KConfig and KCoreAddons, which `./sofa.sh deps` lists).
+That is Arch, openSUSE Tumbleweed, Fedora 44 or newer, Debian testing and Ubuntu 26.10 today. On a distribution with an older Qt (Debian 13,
 Ubuntu 26.04, Fedora 43), `./sofa.sh deps` says so: use Nix or the Flatpak there.
 
 **The web engine** is the one your distribution (or the Flatpak runtime) ships and keeps patched; Sofa never bundles
