@@ -9,10 +9,12 @@
 
 cmake_minimum_required(VERSION 3.22)
 
-# The version lives in Cargo.toml, the app ID in APP_ID: one place each.
+# The version lives in Cargo.toml, the app ID in APP_ID: one place each. SOFA_VERSION is the whole version, with
+# its pre-release part when there is one ("0.9.0-beta.1"); project() takes only the numbers.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" _cargo_toml)
-string(REGEX MATCH "\nversion = \"([0-9]+\\.[0-9]+\\.[0-9]+)\"" _ "${_cargo_toml}")
-set(_sofa_version "${CMAKE_MATCH_1}")
+string(REGEX MATCH "\nversion = \"(([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z.]+)?)\"" _ "${_cargo_toml}")
+set(SOFA_VERSION "${CMAKE_MATCH_1}")
+set(_sofa_version "${CMAKE_MATCH_2}")
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/APP_ID" _sofa_app_id LIMIT_COUNT 1)
 string(STRIP "${_sofa_app_id}" _sofa_app_id)
 
@@ -162,7 +164,7 @@ if(BUILD_TESTING)
     # the options the program reads.
     add_test(NAME command-line
         COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/command-line.sh" "${_sofa_binary_path}"
-            "${CMAKE_CURRENT_BINARY_DIR}/${SOFA_BINARY}.1" "${CMAKE_CURRENT_SOURCE_DIR}/data/completions" "${PROJECT_VERSION}")
+            "${CMAKE_CURRENT_BINARY_DIR}/${SOFA_BINARY}.1" "${CMAKE_CURRENT_SOURCE_DIR}/data/completions" "${SOFA_VERSION}")
     find_program(DESKTOP_FILE_VALIDATE desktop-file-validate)
     if(DESKTOP_FILE_VALIDATE)
         add_test(NAME desktop-file COMMAND ${DESKTOP_FILE_VALIDATE} "${CMAKE_CURRENT_BINARY_DIR}/${SOFA_APP_ID}.desktop")

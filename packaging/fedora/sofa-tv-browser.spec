@@ -7,11 +7,14 @@
 
 %global app_id org.example.SofaTV
 %global bigscreen_ui_version 0.1.0
+# Sofa's own version, as in Cargo.toml and the release tarballs. Version below is the same with "~" for its "-"
+# (packaging/package.sh checks it), so that a pre-release (0.9.0~beta.1) sorts before its release (0.9.0).
+%global upstream_version 0.9.0-beta.1
 # The bundled QML plugin is Sofa's own: no other package may ask RPM for it.
 %global __provides_exclude_from ^%{_libdir}/sofa-tv-browser/.*$
 
 Name:           sofa-tv-browser
-Version:        0.1.0
+Version:        0.9.0~beta.1
 Release:        1%{?dist}
 Summary:        TV web browser for KDE Plasma Bigscreen, driven by a remote
 
@@ -19,9 +22,9 @@ Summary:        TV web browser for KDE Plasma Bigscreen, driven by a remote
 # packaged as crate-licenses.txt), the icon's glyph is Apache-2.0, and the bundled bigscreen-ui is LGPL-2.0-or-later.
 License:        GPL-3.0-only AND Apache-2.0 AND LGPL-2.0-or-later AND MIT AND MPL-2.0 AND Unicode-3.0 AND Zlib AND (MIT OR Apache-2.0) AND (Unlicense OR MIT) AND (MIT OR Apache-2.0 OR LGPL-2.1-or-later)
 URL:            https://github.com/sonalder-darlene/sofa-linux
-Source0:        %{url}/releases/download/v%{version}/%{name}-%{version}.tar.xz
-Source1:        %{url}/releases/download/v%{version}/%{name}-%{version}-vendor.tar.xz
-Source2:        %{url}/releases/download/v%{version}/%{name}-%{version}-bigscreen-ui.tar.xz
+Source0:        %{url}/releases/download/v%{upstream_version}/%{name}-%{upstream_version}.tar.xz
+Source1:        %{url}/releases/download/v%{upstream_version}/%{name}-%{upstream_version}-vendor.tar.xz
+Source2:        %{url}/releases/download/v%{upstream_version}/%{name}-%{upstream_version}-bigscreen-ui.tar.xz
 
 # Where Qt WebEngine is built.
 ExclusiveArch:  %{qt6_qtwebengine_arches}
@@ -96,7 +99,7 @@ this computer: no account and no servers of its own.
 
 
 %prep
-%autosetup -n %{name}-%{version}
+%autosetup -n %{name}-%{upstream_version}
 # The crates and KDE's TV components go beside CMakeLists.txt, where the build looks for them.
 tar -xf %{SOURCE1}
 tar -xf %{SOURCE2}
@@ -133,5 +136,8 @@ export RUSTFLAGS="%{build_rustflags}"
 
 
 %changelog
+* Tue Dec 08 2026 sonalder-darlene <73744170+sonalder-darlene@users.noreply.github.com> - 0.9.0~beta.1-1
+- First beta
+
 * Sat Dec 05 2026 sonalder-darlene <73744170+sonalder-darlene@users.noreply.github.com> - 0.1.0-1
 - First package

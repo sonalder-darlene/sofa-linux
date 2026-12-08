@@ -40,6 +40,19 @@ done
 
 version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ROOT/Cargo.toml" | head -1)"
 [[ -n $version ]] || die "no version in Cargo.toml"
+# The version as each format writes it. A pre-release ("0.9.0-beta.1") must sort before its release: Debian and RPM
+# write its "-" as "~", Arch leaves it out ("0.9.0beta.1"). Each recipe carries it; a recipe left behind stops here.
+tilde_version="$(printf '%s' "$version" | tr '-' '~')"
+case "$format" in
+    deb) head -1 "$ROOT/packaging/debian/changelog" | grep -qF "($tilde_version-" \
+        || die "packaging/debian/changelog doesn't begin with version $tilde_version (Cargo.toml: $version)" ;;
+    rpm) { grep -qx "Version: *$tilde_version" "$ROOT/packaging/fedora/$NAME.spec" \
+        && grep -qx "%global upstream_version $version" "$ROOT/packaging/fedora/$NAME.spec"; } \
+        || die "the spec's Version and upstream_version aren't $tilde_version and $version (Cargo.toml)" ;;
+    arch) { grep -qx "pkgver=${version//-/}" "$ROOT/packaging/arch/PKGBUILD" \
+        && grep -qx "_upstream=$version" "$ROOT/packaging/arch/PKGBUILD"; } \
+        || die "the PKGBUILD's pkgver and _upstream aren't ${version//-/} and $version (Cargo.toml)" ;;
+esac
 source_tarball="$dist/$NAME-$version.tar.xz"
 vendor_tarball="$dist/$NAME-$version-vendor.tar.xz"
 bigscreen_ui_tarball="$dist/$NAME-$version-bigscreen-ui.tar.xz"
@@ -71,9 +84,9 @@ case "$format" in
     deb)
         command -v dpkg-buildpackage >/dev/null || $deps || die "dpkg-buildpackage is missing: apt install dpkg-dev, or pass --deps"
         # Debian's names for the three tarballs; dpkg-source unpacks the last two into vendor/ and bigscreen-ui/.
-        ln -s "$source_tarball" "$work/${NAME}_$version.orig.tar.xz"
-        ln -s "$vendor_tarball" "$work/${NAME}_$version.orig-vendor.tar.xz"
-        ln -s "$bigscreen_ui_tarball" "$work/${NAME}_$version.orig-bigscreen-ui.tar.xz"
+        ln -s "$source_tarball" "$work/${NAME}_$tilde_version.orig.tar.xz"
+        ln -s "$vendor_tarball" "$work/${NAME}_$tilde_version.orig-vendor.tar.xz"
+        ln -s "$bigscreen_ui_tarball" "$work/${NAME}_$tilde_version.orig-bigscreen-ui.tar.xz"
         tree="$work/$NAME-$version"
         mkdir "$tree"
         tar -C "$tree" --strip-components=1 -xf "$source_tarball"

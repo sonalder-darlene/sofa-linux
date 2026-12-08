@@ -5,7 +5,10 @@
 # source, the Rust crates (vendor/) and KDE's bigscreen-ui, which Arch has no package of yet.
 
 pkgname=sofa-tv-browser
-pkgver=0.1.0
+# Sofa's own version, as in Cargo.toml and the release tarballs. pkgver is the same without its "-" (packaging/package.sh
+# checks it), so that a pre-release (0.9.0beta.1) sorts before its release (0.9.0).
+_upstream=0.9.0-beta.1
+pkgver=0.9.0beta.1
 pkgrel=1
 pkgdesc='TV web browser for KDE Plasma Bigscreen, driven by a remote'
 arch=(x86_64 aarch64)
@@ -52,21 +55,21 @@ optdepends=(
 # The C++ parts are compiled by Cargo and linked by lld, which cannot read GCC's LTO objects.
 options=(!lto)
 source=(
-  "$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.xz"
-  "$url/releases/download/v$pkgver/$pkgname-$pkgver-vendor.tar.xz"
-  "$url/releases/download/v$pkgver/$pkgname-$pkgver-bigscreen-ui.tar.xz"
+  "$url/releases/download/v$_upstream/$pkgname-$_upstream.tar.xz"
+  "$url/releases/download/v$_upstream/$pkgname-$_upstream-vendor.tar.xz"
+  "$url/releases/download/v$_upstream/$pkgname-$_upstream-bigscreen-ui.tar.xz"
 )
 # Filled from the release's SHA256SUMS (updpkgsums) when a version is published.
 sha256sums=(SKIP SKIP SKIP)
 
 prepare() {
   # The crates and KDE's TV components go beside CMakeLists.txt, where the build looks for them.
-  ln -sfn "$srcdir/vendor" "$pkgname-$pkgver/vendor"
-  ln -sfn "$srcdir/bigscreen-ui" "$pkgname-$pkgver/bigscreen-ui"
+  ln -sfn "$srcdir/vendor" "$pkgname-$_upstream/vendor"
+  ln -sfn "$srcdir/bigscreen-ui" "$pkgname-$_upstream/bigscreen-ui"
 }
 
 build() {
-  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+  cmake -S "$pkgname-$_upstream" -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DSOFA_CARGO_OFFLINE=ON \
@@ -80,7 +83,7 @@ check() {
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
-  cd "$pkgname-$pkgver"
+  cd "$pkgname-$_upstream"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE-APACHE-2.0.txt NOTICE.md
   sh packaging/crate-licenses.sh "$srcdir/vendor" > "$pkgdir/usr/share/licenses/$pkgname/crate-licenses.txt"
   install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md

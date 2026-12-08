@@ -3,7 +3,7 @@ members = ["core", "app"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.9.0-beta.1"
 edition = "2024"
 # 1.88 for let chains in `if` conditions (adblock alone needs 1.87, `is_multiple_of`). Debian 13 gets a newer Rust
 # than its own 1.85 from rustc-web (sofa.sh deps).
