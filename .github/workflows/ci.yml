@@ -2,7 +2,7 @@
 #
 # Every way in is built on every push, so none of them rots: lint, Nix (the package and the NixOS module), the
 # native packages of Debian (built on Debian and on Ubuntu), Fedora and Arch (built from the release tarballs with each
-# distribution's own tool, linted, installed, run and removed), the direct build on four distributions (the same
+# distribution's own tool, linted, installed, run and removed), the direct build on five distributions (the same
 # ./sofa.sh steps a user runs) where the distribution has Qt 6.10 or newer, the refusal where it hasn't, and the Flatpak
 # on x86_64 and aarch64.
 name: CI
@@ -143,6 +143,8 @@ jobs:
           - registry.fedoraproject.org/fedora:44
           - debian:testing
           - opensuse/tumbleweed
+          # Void has KDE's bigscreen-ui as a package: the build uses it.
+          - ghcr.io/void-linux/void-glibc:latest
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
     steps:
@@ -155,6 +157,7 @@ jobs:
             debian) apt-get update && apt-get install -y git sudo ca-certificates ;;
             # gawk: else one of these brings busybox's awk, which the build tools ./sofa.sh deps installs conflict with
             opensuse*) zypper --non-interactive install git sudo tar gzip shadow util-linux findutils gawk ;;
+            void) xbps-install -Syu xbps && xbps-install -Syu git sudo bash shadow util-linux findutils ;;
           esac
       - uses: actions/checkout@v5
       - name: ./sofa.sh deps --install --yes

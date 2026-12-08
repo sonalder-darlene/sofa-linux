@@ -62,6 +62,7 @@ os_id() {
         *" arch "*) echo arch ;;
         *" fedora "*) echo fedora ;;
         *" opensuse"*|*" suse "*) echo opensuse ;;
+        *" void "*) echo void ;;
         *" debian "*|*" ubuntu "*) echo debian ;;
         *) echo unknown ;;
     esac
@@ -75,6 +76,8 @@ deps_packages() {
         fedora) echo "cmake ninja-build gcc-c++ cargo rust lld pkgconf-pkg-config sqlite-devel openssl-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwebengine-devel qt6-qtsvg-devel qt6-qttools-devel qt6-linguist qt6-qtwayland kf6-kirigami kf6-qqc2-desktop-style git extra-cmake-modules gettext kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kcoreaddons-devel" ;;
         debian) echo "build-essential ca-certificates cmake ninja-build $(debian_rust_packages) lld pkgconf libsqlite3-dev libssl-dev qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-tools-dev qt6-declarative-dev qt6-webengine-dev qt6-svg-dev $(apt_first qt6-svg-plugins qt6-svg) qt6-wayland qml6-module-org-kde-kirigami $(apt_first qml6-module-org-kde-coreaddons kf6-kcoreaddons) qml6-module-qtwebengine qml6-module-qtquick-controls qml6-module-qtquick-effects qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick-dialogs $(apt_first qml6-module-org-kde-desktop kf6-qqc2-desktop-style) git extra-cmake-modules gettext libkirigami-dev libkf6i18n-dev libkf6colorscheme-dev libkf6config-dev libkf6coreaddons-dev" ;;
         opensuse) echo "cmake ninja gcc-c++ cargo lld pkgconf sqlite3-devel libopenssl-devel qt6-base-devel qt6-linguist-devel qt6-declarative-devel qt6-webenginequick-devel qt6-declarative-imports qt6-webengine-imports qt6-svg-devel qt6-wayland kf6-kirigami-imports kf6-kcoreaddons-imports kf6-qqc2-desktop-style git kf6-extra-cmake-modules gettext-tools kf6-kirigami-devel kf6-ki18n-devel kf6-kcolorscheme-devel kf6-kconfig-devel kf6-kcoreaddons-devel" ;;
+        # Void has KDE's bigscreen-ui as a package: the build uses it instead of building its own.
+        void) echo "base-devel cmake ninja cargo rust lld pkg-config sqlite-devel openssl-devel qt6-base-devel qt6-declarative-devel qt6-webengine-devel qt6-svg-devel qt6-tools-devel qt6-wayland kf6-kirigami kf6-kcoreaddons kf6-qqc2-desktop-style bigscreen-ui git" ;;
         *) return 1 ;;
     esac
 }
@@ -124,6 +127,7 @@ deps_refresh_command() {
         arch) echo "${sudo}pacman -Sy" ;;
         debian) echo "${sudo}apt-get update" ;;
         opensuse) echo "${sudo}zypper --non-interactive refresh" ;;
+        void) echo "${sudo}xbps-install -S" ;;
     esac
 }
 
@@ -138,6 +142,11 @@ distro_qt_version() {
         fedora) v="$(dnf -q repoquery --latest-limit 1 --qf '%{version}\n' qt6-qtbase-devel 2>/dev/null | head -1)" ;;
         debian) v="$(apt-cache policy qt6-base-dev 2>/dev/null | sed -n 's/^ *Candidate: *//p' | head -1)" ;;
         opensuse) v="$(zypper -q --non-interactive info qt6-base-devel 2>/dev/null | sed -n 's/^Version *: *//p' | head -1)" ;;
+        void)
+            v="$(xbps-query -R --property=pkgver qt6-base 2>/dev/null | head -1)"
+            v="${v#qt6-base-}"
+            v="${v%_*}" # the revision
+            ;;
     esac
     v="${v#*:}"      # an epoch ("1:")
     v="${v%%[-+~]*}" # the release and Debian's "+dfsg"
@@ -173,6 +182,7 @@ deps_command() {
         fedora) [[ $yes == yes ]] && echo "${sudo}dnf install -y $packages" || echo "${sudo}dnf install $packages" ;;
         debian) [[ $yes == yes ]] && echo "${sudo}apt-get update && ${sudo}apt-get install -y --no-install-recommends $packages" || echo "${sudo}apt update && ${sudo}apt install $packages" ;;
         opensuse) [[ $yes == yes ]] && echo "${sudo}zypper --non-interactive install $packages" || echo "${sudo}zypper install $packages" ;;
+        void) [[ $yes == yes ]] && echo "${sudo}xbps-install -Sy $packages" || echo "${sudo}xbps-install -S $packages" ;;
     esac
 }
 

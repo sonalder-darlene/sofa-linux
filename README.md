@@ -64,9 +64,10 @@ your distribution ships and keeps patched. It needs **Qt 6.10 or newer**.
 
 | Distribution | Package | Builds on |
 |---|---|---|
-| Debian | [`packaging/debian/`](packaging/debian/), `./sofa.sh package deb` | testing and unstable (Debian 13 has Qt 6.8: too old); Ubuntu 26.04 and newer, and what is built on 26.04, such as Linux Mint 23 (Ubuntu 24.04 has Qt 6.4: too old) |
+| Debian | [`packaging/debian/`](packaging/debian/), `./sofa.sh package deb` | testing and unstable (Debian 13 has Qt 6.8: too old); Ubuntu 26.04 and newer, and what is built on 26.04, such as Linux Mint 23 (Ubuntu 24.04 has Qt 6.4: too old); KDE neon, with Ubuntu's `cargo-1.97` |
 | Fedora | [`packaging/fedora/sofa-tv-browser.spec`](packaging/fedora/sofa-tv-browser.spec), `./sofa.sh package rpm` | Fedora 43 and newer |
 | Arch Linux | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD), `./sofa.sh package arch` | current Arch |
+| Void Linux | [`packaging/void/template`](packaging/void/template), for void-packages: copy it to `srcpkgs/sofa-tv-browser/` and run `./xbps-src pkg sofa-tv-browser` | current Void (glibc) |
 | NixOS, Nix | the flake: `nix run github:sonalder-darlene/sofa-linux`, or the NixOS module below | nixpkgs unstable |
 
 `./sofa.sh package` builds the package of the distribution you are on into `build/packages/`, with the
@@ -76,8 +77,9 @@ There is no package repository yet, and none of these is in its distribution's a
 
 The packages build without the network, from three release tarballs that `./sofa.sh dist` makes
 ([`packaging/dist.sh`](packaging/dist.sh)): Sofa's source, the Rust crates it is built from, and KDE's bigscreen-ui.
-No distribution has a package of bigscreen-ui yet, so each package carries it, unchanged, in a folder only Sofa reads
-(`/usr/lib/…/sofa-tv-browser/qml`); it goes once the distribution has its own.
+Void has a package of bigscreen-ui, which its template uses. The other distributions have none yet, so their packages
+carry it in a folder only Sofa reads (`/usr/lib/…/sofa-tv-browser/qml`), unchanged but for the Qt version it asks
+for (6.11, lowered to Sofa's 6.10: it uses nothing newer); it goes once the distribution has its own.
 
 **NixOS:**
 
@@ -111,7 +113,7 @@ cd sofa-linux
 
 | Command | What it does |
 |---|---|
-| `./sofa.sh deps [--install] [--yes]` | The build packages for Arch, Fedora, Debian/Ubuntu or openSUSE, once it has checked their Qt (NixOS: use the flake) |
+| `./sofa.sh deps [--install] [--yes]` | The build packages for Arch, Fedora, Debian/Ubuntu (KDE neon too), openSUSE or Void, once it has checked their Qt (NixOS: use the flake) |
 | `./sofa.sh build [--debug]` | Builds into `build/` |
 | `./sofa.sh run [--fresh] [ADDRESS]` | Runs the build without installing; `--fresh` uses a throwaway profile |
 | `./sofa.sh install [--system \| --prefix DIR]` | Installs into `~/.local`, `/usr/local` with `--system` (uses sudo), or the folder you name |
@@ -128,8 +130,7 @@ libcrypto, Rust, CMake, pkg-config, lld and Qt's translation tools (lrelease). W
 bigscreen-ui package, the build fetches its release and builds it with Sofa, into a folder only Sofa uses (it then
 needs git and KDE's extra-cmake-modules, KI18n, KColorScheme, KConfig and KCoreAddons, which `./sofa.sh deps` lists).
 That is Arch, openSUSE Tumbleweed, Fedora 43 or newer, Debian testing and Ubuntu 26.04 or newer today. On a
-distribution with an older Qt (Debian 13, Ubuntu 24.04, Fedora 42), `./sofa.sh deps` says so: use Nix or the
-Flatpak there.
+distribution with an older Qt (Debian 13, Ubuntu 24.04), `./sofa.sh deps` says so: use Nix or the Flatpak there.
 
 **The web engine** is the one your distribution (or the Flatpak runtime) ships and keeps patched; Sofa never bundles
 its own. Settings → About Sofa shows how far its security fixes reach, and Sofa tells you, once in a while, when they

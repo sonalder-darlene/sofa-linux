@@ -1,0 +1,53 @@
+# Template file for 'sofa-tv-browser'
+#
+# Sofa for Void Linux, as a template for void-packages (srcpkgs/sofa-tv-browser/template). Builds from two of the
+# release tarballs of packaging/dist.sh, without the network: Sofa's source and the Rust crates (vendor/). KDE's
+# bigscreen-ui is Void's own package, so the third tarball is not used.
+pkgname=sofa-tv-browser
+# Sofa's own version, as in Cargo.toml and the release tarballs. version is the same without its "-", which Void
+# does not allow, so that a pre-release (0.9.0beta.1) sorts before its release (0.9.0).
+_upstream=0.9.0-beta.1
+version=0.9.0beta.1
+revision=1
+build_wrksrc="${pkgname}-${_upstream}"
+build_style=cmake
+build_helper="rust"
+# Void's bigscreen-ui, never a copy of Sofa's: a missing package stops the build.
+configure_args="-DSOFA_CARGO_OFFLINE=ON -DSOFA_BIGSCREEN_UI=OFF -DCARGO=${XBPS_WRAPPERDIR}/cargo"
+hostmakedepends="pkg-config cargo cargo-auditable lld qt6-base qt6-tools qt6-declarative-host-tools"
+# The QML code Qt generates uses Qt Qml's private API: the private-devel package ties Sofa to that Qt version.
+makedepends="rust-std sqlite-devel openssl-devel qt6-base-devel qt6-declarative-private-devel qt6-webengine-devel
+ qt6-svg-devel qt6-tools-devel bigscreen-ui"
+# The QML modules Sofa's screens import, which no library link names.
+depends="bigscreen-ui kf6-kirigami kf6-kcoreaddons qt6-declarative qt6-webengine qt6-svg qt6-wayland
+ kf6-qqc2-desktop-style"
+checkdepends="desktop-file-utils AppStream"
+short_desc="TV web browser for KDE Plasma Bigscreen, driven by a remote"
+# Who sends it to void-packages puts their own address here.
+maintainer="Orphaned <orphan@voidlinux.org>"
+# Sofa itself, then the Rust crates built into the program (listed in crate-licenses.txt) and the icon's glyph.
+license="GPL-3.0-only AND Apache-2.0 AND MIT AND MPL-2.0 AND Unicode-3.0 AND Zlib"
+homepage="https://github.com/sonalder-darlene/sofa-linux"
+distfiles="${homepage}/releases/download/v${_upstream}/${pkgname}-${_upstream}.tar.xz
+ ${homepage}/releases/download/v${_upstream}/${pkgname}-${_upstream}-vendor.tar.xz"
+# Filled from the release's SHA256SUMS (or xgensum -i) when a version is published.
+checksum="SKIP SKIP"
+# cxx-qt asks the target's qmake about Qt while building; a cross build is unchecked.
+nocross="cxx-qt runs the target's qmake; unchecked"
+
+if [ "$XBPS_WORDSIZE$XBPS_WORDSIZE" != "64$XBPS_TARGET_WORDSIZE" ]; then
+	broken="no qt6-webengine"
+fi
+
+post_extract() {
+	# The crates go beside CMakeLists.txt, where the build looks for them.
+	mv vendor "${pkgname}-${_upstream}/vendor"
+}
+
+post_install() {
+	vlicense LICENSE-APACHE-2.0.txt
+	vlicense NOTICE.md
+	sh packaging/crate-licenses.sh vendor > crate-licenses.txt
+	vlicense crate-licenses.txt
+	vdoc README.md
+}
