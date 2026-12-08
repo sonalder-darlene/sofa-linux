@@ -12,7 +12,7 @@ APP_ID="$(tr -d '[:space:]' < "$ROOT/APP_ID")"
 BINARY=sofa-tv-browser
 FLATPAK_MANIFEST="$ROOT/packaging/flatpak/manifest.yml"
 # The oldest Qt Sofa builds on; keep in step with SOFA_QT_MIN in CMakeLists.txt.
-QT_MIN=6.11
+QT_MIN=6.10
 
 say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -111,7 +111,9 @@ release_with_qt() {
     [[ -r /etc/os-release ]] && id="$(. /etc/os-release && echo "${ID:-}")"
     case "$id" in
         debian) echo " Debian testing and unstable have it, and the Debian package builds there." ;;
-        fedora) echo " Fedora 44 and newer have it, and the Fedora package builds there." ;;
+        ubuntu) echo " Ubuntu 26.04 and newer have it, and the Debian package builds there." ;;
+        linuxmint) echo " Linux Mint 23 and newer have it (from Ubuntu 26.04)." ;;
+        fedora) echo " Fedora 43 and newer have it, and the Fedora package builds there." ;;
     esac
 }
 
@@ -168,7 +170,7 @@ cmd_deps() {
     fi
     local qt; qt="$(distro_qt_version "$os")"
     if [[ -n $qt ]] && ! version_at_least "$qt" "$QT_MIN"; then
-        die "This release offers Qt $qt, and Sofa needs Qt $QT_MIN or newer: it is what Plasma Bigscreen and KDE's TV components build on, and older web engines miss many security fixes.$(release_with_qt) On this release, run Sofa with Nix (nix run .) or as a Flatpak, which brings its own Qt and web engine (./sofa.sh flatpak)."
+        die "This release offers Qt $qt, and Sofa needs Qt $QT_MIN or newer: older web engines miss many security fixes.$(release_with_qt) On this release, run Sofa with Nix (nix run .) or as a Flatpak, which brings its own Qt and web engine (./sofa.sh flatpak)."
     fi
     [[ -n $qt ]] || warn "I can't tell which Qt this distribution offers. Sofa needs Qt $QT_MIN or newer; if it is older, the build stops and says so."
     if $install; then

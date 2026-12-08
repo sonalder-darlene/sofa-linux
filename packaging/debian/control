@@ -25,12 +25,12 @@ Build-Depends:
  lld,
  ninja-build,
  pkgconf,
- qt6-base-dev (>= 6.11~),
- qt6-declarative-dev (>= 6.11~),
- qt6-l10n-tools (>= 6.11~),
- qt6-tools-dev (>= 6.11~),
- qt6-svg-dev (>= 6.11~),
- qt6-webengine-dev (>= 6.11~),
+ qt6-base-dev (>= 6.10~),
+ qt6-declarative-dev (>= 6.10~),
+ qt6-l10n-tools (>= 6.10~),
+ qt6-tools-dev (>= 6.10~),
+ qt6-svg-dev (>= 6.10~),
+ qt6-webengine-dev (>= 6.10~),
  rustc (>= 1.88),
 
 Package: sofa-tv-browser

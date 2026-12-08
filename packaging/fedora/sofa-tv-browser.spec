@@ -3,7 +3,7 @@
 # Sofa for Fedora. Builds from the three release tarballs of packaging/dist.sh, without the network: Sofa's source,
 # the Rust crates (vendor/) and KDE's bigscreen-ui, which Fedora has no package of yet.
 #
-# Needs Qt 6.11 or newer: Fedora 44 and later. On an older Fedora the build stops at the BuildRequires below.
+# Needs Qt 6.10 or newer: Fedora 43 and later. On an older Fedora the build stops at the BuildRequires below.
 
 %global app_id org.example.SofaTV
 %global bigscreen_ui_version 0.1.0
@@ -40,7 +40,7 @@ BuildRequires:  pkgconfig(sqlite3)
 # The settings backup's password protection.
 BuildRequires:  pkgconfig(libcrypto)
 BuildRequires:  qt6-rpm-macros
-BuildRequires:  cmake(Qt6Core) >= 6.11
+BuildRequires:  cmake(Qt6Core) >= 6.10
 BuildRequires:  cmake(Qt6Gui)
 BuildRequires:  cmake(Qt6DBus)
 BuildRequires:  cmake(Qt6Network)

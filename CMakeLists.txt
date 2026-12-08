@@ -32,8 +32,9 @@ include(GNUInstallDirs)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui DBus Network Qml Quick WebEngineQuick Svg LinguistTools)
 # The settings backup's password protection (PBKDF2, AES-GCM) comes from the system's libcrypto.
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-# Qt 6.11 is what Plasma Bigscreen and KDE's TV components build on; older web engines also miss a year of fixes.
-set(SOFA_QT_MIN 6.11)
+# Qt 6.10, as in Ubuntu 26.04 LTS and the distributions built on it, is the oldest Sofa and KDE's TV components are
+# built and checked on; older web engines also miss a year of fixes.
+set(SOFA_QT_MIN 6.10)
 if(Qt6_VERSION VERSION_LESS SOFA_QT_MIN)
     message(FATAL_ERROR "Sofa needs Qt ${SOFA_QT_MIN} or newer; this system has Qt ${Qt6_VERSION}. "
         "Build it on a release of your distribution that has Qt ${SOFA_QT_MIN} (./sofa.sh deps names it), or with Nix (nix run .).")
@@ -64,9 +65,20 @@ if(SOFA_BIGSCREEN_UI STREQUAL "ON" OR (SOFA_BIGSCREEN_UI STREQUAL "AUTO" AND NOT
         set(_bigscreen_ui_source "${CMAKE_CURRENT_SOURCE_DIR}/bigscreen-ui")
     endif()
     include(FetchContent)
+    # bigscreen-ui v0.1.0 asks for Qt 6.11.0, with no feature of 6.11 behind it: it builds and runs on Qt 6.10. Sofa
+    # builds a copy of it whose minimum is lowered to SOFA_QT_MIN (cmake/bigscreen-ui-qt-min.cmake); the source it
+    # copies is left as it is.
+    set(_bigscreen_ui_lower_qt_min ${CMAKE_COMMAND} -DQT_MIN=${SOFA_QT_MIN}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/bigscreen-ui-qt-min.cmake")
     if(_bigscreen_ui_source)
         message(STATUS "Building KDE's bigscreen-ui with Sofa, from ${_bigscreen_ui_source}")
-        FetchContent_Declare(bigscreen_ui SOURCE_DIR "${_bigscreen_ui_source}")
+        # Copied here at configure time, not by FetchContent's download and patch steps: distribution builds switch
+        # those off (FETCHCONTENT_FULLY_DISCONNECTED), and a SOURCE_DIR is used as it is.
+        set(_bigscreen_ui_copy "${CMAKE_CURRENT_BINARY_DIR}/bigscreen-ui-src")
+        file(COPY "${_bigscreen_ui_source}/" DESTINATION "${_bigscreen_ui_copy}" PATTERN .git EXCLUDE)
+        execute_process(COMMAND ${_bigscreen_ui_lower_qt_min} WORKING_DIRECTORY "${_bigscreen_ui_copy}"
+            COMMAND_ERROR_IS_FATAL ANY)
+        FetchContent_Declare(bigscreen_ui SOURCE_DIR "${_bigscreen_ui_copy}")
     elseif(SOFA_CARGO_OFFLINE)
         message(FATAL_ERROR "KDE's bigscreen-ui is not on this system and this build may not download it. "
             "Put its ${SOFA_BIGSCREEN_UI_TAG} source in bigscreen-ui/ (packaging/dist.sh does) or name it with "
@@ -76,7 +88,8 @@ if(SOFA_BIGSCREEN_UI STREQUAL "ON" OR (SOFA_BIGSCREEN_UI STREQUAL "AUTO" AND NOT
         FetchContent_Declare(bigscreen_ui
             GIT_REPOSITORY https://invent.kde.org/libraries/bigscreen-ui.git
             GIT_TAG 2ab509c16a38ab87a066a35aeb3e7aa4c4cafe5a # ${SOFA_BIGSCREEN_UI_TAG}; keep in step with packaging/dist.sh
-            GIT_SHALLOW FALSE)
+            GIT_SHALLOW FALSE
+            PATCH_COMMAND ${_bigscreen_ui_lower_qt_min})
     endif()
     # Under Sofa's own name in the library folder, not where the system's QML modules go.
     set(KDE_INSTALL_QMLDIR "${_sofa_private_qml_dir}" CACHE PATH "" FORCE)

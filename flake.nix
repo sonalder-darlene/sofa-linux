@@ -94,7 +94,7 @@
             package = lib.mkOption {
               type = lib.types.package;
               default = sofa pkgs;
-              defaultText = lib.literalMD "Sofa built with this system's nixpkgs (it needs Qt 6.11 or newer)";
+              defaultText = lib.literalMD "Sofa built with this system's nixpkgs (it needs Qt 6.10 or newer)";
               description = "The Sofa package to install.";
             };
             defaultBrowser = lib.mkEnableOption ''
