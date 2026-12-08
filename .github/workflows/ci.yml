@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Every way in is built on every push, so none of them rots: lint, Nix (the package and the NixOS module), the
-# native packages of Debian, Fedora and Arch (built from the release tarballs with each distribution's own tool,
-# linted, installed, run and removed), the direct build on four distributions (the same ./sofa.sh steps a user runs)
-# where the distribution has Qt 6.11 or newer, the refusal where it hasn't, and the Flatpak on x86_64 and aarch64.
+# native packages of Debian (built on Debian and on Ubuntu), Fedora and Arch (built from the release tarballs with each
+# distribution's own tool, linted, installed, run and removed), the direct build on four distributions (the same
+# ./sofa.sh steps a user runs) where the distribution has Qt 6.10 or newer, the refusal where it hasn't, and the Flatpak
+# on x86_64 and aarch64.
 name: CI
 
 on:
@@ -62,6 +63,9 @@ jobs:
         include:
           - format: deb
             image: debian:testing
+          # Ubuntu 26.04 LTS has Qt 6.10, Sofa's floor: anything newer that Sofa starts using fails here.
+          - format: deb
+            image: ubuntu:26.04
           - format: rpm
             image: registry.fedoraproject.org/fedora:44
           - format: arch
@@ -135,7 +139,7 @@ jobs:
       matrix:
         image:
           - archlinux:latest
-          # The oldest Fedora and Debian with Qt 6.11, Sofa's floor.
+          # Fedora 44 and Debian testing; Ubuntu 26.04, Sofa's floor, builds the package above.
           - registry.fedoraproject.org/fedora:44
           - debian:testing
           - opensuse/tumbleweed
@@ -171,7 +175,7 @@ jobs:
           name: check-${{ strategy.job-index }}
           path: check.txt
 
-  # Distributions whose Qt is older than 6.11: ./sofa.sh deps must say so and name the ways left (Nix, the Flatpak),
+  # Distributions whose Qt is older than 6.10: ./sofa.sh deps must say so and name the ways left (Nix, the Flatpak),
   # installing nothing.
   too-old:
     strategy:
@@ -179,7 +183,8 @@ jobs:
       matrix:
         image:
           - debian:trixie
-          - ubuntu:26.04
+          # Qt 6.4. KDE neon, built on it, brings its own newer Qt.
+          - ubuntu:24.04
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
     steps:
